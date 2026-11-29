@@ -1,4 +1,5 @@
 import { postAi } from "./aiSentence";
+import { DEFAULT_EXAM_DIFFICULTY } from "./examLevels";
 
 // AI tạo biến thể đề từ các đề mẫu của ngân hàng; seed khác nhau mỗi lần làm.
 export async function generateExamSection(level, request) {
@@ -10,6 +11,7 @@ export async function generateExamSection(level, request) {
       level,
       section,
       count,
+      difficulty: request?.difficulty || DEFAULT_EXAM_DIFFICULTY,
       seed: String(request?.seed || "").slice(0, 60),
       questionsPerClip: request?.questionsPerClip,
       optionCount: request?.optionCount,
@@ -24,8 +26,60 @@ export async function generateExamSection(level, request) {
   return { section, ...result };
 }
 
+// Teil 1 của Sprechen: AI tạo thẻ từ riêng cho từng lần làm bài.
+export async function generateExamSpeakingCards(
+  level,
+  { seed = "", words = [], difficulty = DEFAULT_EXAM_DIFFICULTY } = {}
+) {
+  const result = await postAi(
+    "/api/exam/speaking",
+    {
+      kind: "cards",
+      level,
+      difficulty,
+      seed: String(seed).slice(0, 60),
+      words: words.slice(0, 12).map((word) => String(word || "").trim()).filter(Boolean),
+    },
+    40000
+  );
+  const askCards = Array.isArray(result?.askCards) ? result.askCards : [];
+  const answerCards = Array.isArray(result?.answerCards) ? result.answerCards : [];
+  if (askCards.length < 3 || answerCards.length < 4) {
+    throw new Error("AI chưa tạo đủ thẻ từ. Hãy thử lại.");
+  }
+  return { askCards, answerCards };
+}
+
+// Kiểm tra câu hỏi người học đặt cho thẻ từ và lấy câu trả lời tiếng Đức của AI.
+export async function checkExamQuestion(level, card, question, difficulty = DEFAULT_EXAM_DIFFICULTY) {
+  const value = String(question || "").trim();
+  if (!value) throw new Error("Hãy viết câu hỏi tiếng Đức.");
+  const result = await postAi(
+    "/api/exam/speaking",
+    {
+      kind: "question",
+      level,
+      difficulty,
+      word: String(card?.word || "").trim(),
+      meaning: String(card?.meaning || "").trim(),
+      question: value,
+    },
+    25000
+  );
+  if (typeof result?.correct !== "boolean" || !String(result?.answer || "").trim()) {
+    throw new Error("AI trả về kết quả kiểm tra không hợp lệ.");
+  }
+  return {
+    correct: result.correct,
+    corrected: String(result.corrected || value).trim(),
+    explanation: String(result.explanation || "").trim(),
+    answer: String(result.answer).trim(),
+    answerTranslation: String(result.answerTranslation || "").trim(),
+  };
+}
+
 // Chấm tối đa 4 bài tự luận trong một yêu cầu để AI phản hồi nhanh và ổn định.
-export async function gradeExamItems(level, items) {
+export async function gradeExamItems(level, items, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   const payload = (Array.isArray(items) ? items : [])
     .filter((item) => item && String(item.answer || "").trim())
     .slice(0, 4)
@@ -40,7 +94,7 @@ export async function gradeExamItems(level, items) {
     }));
   if (!payload.length) throw new Error("Hãy trả lời ít nhất một câu trước khi nộp bài.");
 
-  const result = await postAi("/api/exam/grade", { level, items: payload }, 40000);
+  const result = await postAi("/api/exam/grade", { level, difficulty, items: payload }, 40000);
   if (!Array.isArray(result?.grades)) {
     throw new Error("AI trả về kết quả chấm điểm không hợp lệ.");
   }
@@ -48,7 +102,7 @@ export async function gradeExamItems(level, items) {
 }
 
 // Dùng endpoint nói hiện có để tạo 3–4 câu hỏi phụ theo đúng trình độ của bài thi.
-export async function startExamSpeaking(level, prompt, hints, answer) {
+export async function startExamSpeaking(level, prompt, hints, answer, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   const value = String(answer || "").trim();
   if (!value) throw new Error("Hãy viết câu trả lời tiếng Đức.");
   const result = await postAi("/api/speaking/start", {
@@ -57,6 +111,7 @@ export async function startExamSpeaking(level, prompt, hints, answer) {
     hints: Array.isArray(hints) ? hints.slice(0, 8).map((hint) => String(hint || "").trim()).filter(Boolean) : [],
     answer: value,
     examMode: true,
+    difficulty,
   });
   if (!Array.isArray(result?.followUps)) {
     throw new Error("AI chưa tạo được câu hỏi phụ. Hãy thử lại.");

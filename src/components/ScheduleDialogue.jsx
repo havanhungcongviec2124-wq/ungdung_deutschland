@@ -22,28 +22,63 @@ function createSession() {
   };
 }
 
-export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
-  const [session, setSession] = useState(createSession);
-  const [round, setRound] = useState(0);
-  const [messages, setMessages] = useState([]);
-  const [draft, setDraft] = useState("");
-  const [reportDraft, setReportDraft] = useState("");
+export default function ScheduleDialogue({
+  board,
+  onSpeak,
+  onPractice,
+  examMode = false,
+  initialChat,
+  onExamFinish,
+  onExamReset,
+  onExamChange,
+}) {
+  const restoringRef = useRef(
+    examMode &&
+      Boolean(initialChat && (initialChat.session || initialChat.messages?.length || initialChat.done))
+  );
+  const [session, setSession] = useState(() =>
+    restoringRef.current && initialChat?.session ? initialChat.session : createSession()
+  );
+  const [round, setRound] = useState(() => (restoringRef.current ? Number(initialChat?.round) || 0 : 0));
+  const [messages, setMessages] = useState(() =>
+    restoringRef.current && Array.isArray(initialChat?.messages) ? initialChat.messages : []
+  );
+  const [draft, setDraft] = useState(() => (restoringRef.current ? String(initialChat?.draft || "") : ""));
+  const [reportDraft, setReportDraft] = useState(() =>
+    restoringRef.current ? String(initialChat?.reportDraft || "") : ""
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
-  const [awaitingReport, setAwaitingReport] = useState(false);
-  const [agreement, setAgreement] = useState("");
-  const [agreementTranslation, setAgreementTranslation] = useState("");
-  const bottomRef = useRef(null);
+  const [done, setDone] = useState(() => (restoringRef.current ? Boolean(initialChat?.done) : false));
+  const [awaitingReport, setAwaitingReport] = useState(() =>
+    restoringRef.current ? Boolean(initialChat?.awaitingReport) : false
+  );
+  const [agreement, setAgreement] = useState(() =>
+    restoringRef.current ? String(initialChat?.agreement || "") : ""
+  );
+  const [agreementTranslation, setAgreementTranslation] = useState(() =>
+    restoringRef.current ? String(initialChat?.agreementTranslation || "") : ""
+  );
+  const chatRef = useRef(null);
+  const previousMessageCountRef = useRef(messages.length);
   const onPracticeRef = useRef(onPractice);
+  const onExamFinishRef = useRef(onExamFinish);
+  const onExamResetRef = useRef(onExamReset);
+  const onExamChangeRef = useRef(onExamChange);
 
   useEffect(() => {
     onPracticeRef.current = onPractice;
-  }, [onPractice]);
+    onExamFinishRef.current = onExamFinish;
+    onExamResetRef.current = onExamReset;
+    onExamChangeRef.current = onExamChange;
+  }, [onPractice, onExamFinish, onExamReset, onExamChange]);
 
   const userSheet = board.sheets?.[session.userSide] || board.schedule || null;
   const aiSheet = board.sheets?.[session.aiSide] || board.schedule || null;
   const activityMode = isActivitySheet(userSheet) || isActivitySheet(aiSheet);
+  // So sánh nội dung thay vì identity của board: component cha render lại khi gõ phím
+  // nhưng không được làm mới hội thoại hay gọi AI mở lời lại.
+  const boardKey = `${board?.id || ""}|${board?.question || ""}|${JSON.stringify(board?.sheets || [])}`;
 
   function applyReply(reply, previous, lastWasUser) {
     const withFeedback = lastWasUser
@@ -51,7 +86,7 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
           index === previous.length - 1 ? { ...item, explanation: reply.explanation } : item
         )
       : previous;
-    setMessages([
+    const finalMessages = [
       ...withFeedback,
       {
         side: session.aiSide,
@@ -61,7 +96,8 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
         userTranslation: reply.userTranslation,
         explanation: reply.explanation,
       },
-    ]);
+    ];
+    setMessages(finalMessages);
     setAwaitingReport(Boolean(reply.awaitingReport));
     if (reply.done) {
       setDone(true);
@@ -69,11 +105,32 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
       setAgreementTranslation(
         reply.reporter === session.userSide ? reply.userTranslation : reply.translation
       );
-      onPracticeRef.current?.(board.id);
+      if (examMode) {
+        onExamFinishRef.current?.({
+          done: true,
+          messages: finalMessages,
+          agreement: reply.agreement,
+          session,
+          reporter: reply.reporter,
+        });
+      } else {
+        onPracticeRef.current?.(board.id);
+      }
     }
   }
 
+  const resetSignature = `${boardKey}|${session.userSide}|${session.aiSide}|${session.opener}|${session.reporter}|${round}|${examMode}`;
+  const lastResetSignatureRef = useRef(restoringRef.current ? resetSignature : null);
+
   useEffect(() => {
+    // Khi khôi phục sau khi tải lại trang, giữ nguyên hội thoại đã lưu.
+    // Nếu AI chưa kịp mở lời mà trang đã tải lại thì vẫn gọi AI mở lời.
+    if (
+      lastResetSignatureRef.current === resetSignature &&
+      (messages.length > 0 || done || session.opener !== session.aiSide)
+    )
+      return;
+    lastResetSignatureRef.current = resetSignature;
     let cancelled = false;
     setMessages([]);
     setDraft("");
@@ -108,14 +165,48 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
     return () => {
       cancelled = true;
     };
-    // applyReply chỉ dùng state Phiên hiện tại; session/board/round đã đủ làm dependency.
-  }, [board, session, round]);
+    // applyReply chỉ dùng state Phiên hiện tại; boardKey/session/round đã đủ làm dependency.
+  }, [resetSignature]);
 
+  // Chỉ cuộn bên trong khung chat khi có tin nhắn mới, không đẩy cả trang đi khi đang gõ.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "nearest" });
-  }, [messages, loading]);
+    if (messages.length > previousMessageCountRef.current && chatRef.current) {
+      chatRef.current.scrollTop = chatRef.current.scrollHeight;
+    }
+    previousMessageCountRef.current = messages.length;
+  }, [messages.length]);
+
+  // Lưu từng lượt (kể cả câu đang gõ dở) để tải lại trang không mất hội thoại.
+  useEffect(() => {
+    if (!examMode) return;
+    onExamChangeRef.current?.({
+      done,
+      session,
+      round,
+      reporter: session.reporter,
+      messages,
+      draft,
+      reportDraft,
+      awaitingReport,
+      agreement,
+      agreementTranslation,
+      updatedAt: Date.now(),
+    });
+  }, [
+    examMode,
+    done,
+    session,
+    round,
+    messages,
+    draft,
+    reportDraft,
+    awaitingReport,
+    agreement,
+    agreementTranslation,
+  ]);
 
   function restart() {
+    onExamResetRef.current?.();
     setSession(createSession());
     setRound((value) => value + 1);
   }
@@ -183,7 +274,26 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
       setDone(true);
       setAgreement(reply.agreement || text);
       setAgreementTranslation(reply.userTranslation || reply.translation);
-      onPracticeRef.current?.(board.id);
+      if (examMode) {
+        onExamFinishRef.current?.({
+          done: true,
+          messages: [
+            ...withFeedback,
+            {
+              side: session.aiSide,
+              role: "ai",
+              text: reply.message,
+              translation: reply.translation,
+              explanation: reply.explanation,
+            },
+          ],
+          agreement: reply.agreement || text,
+          session,
+          reporter: session.userSide,
+        });
+      } else {
+        onPracticeRef.current?.(board.id);
+      }
     } catch (err) {
       setMessages(previous);
       setReportDraft(text);
@@ -252,13 +362,13 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
           </p>
         </div>
         <button type="button" className="btn-ghost" onClick={restart}>
-          <RotateCcw size={14} /> Đổi vai &amp; lượt mở lời
+          <RotateCcw size={14} /> {examMode ? "Làm lại lượt này" : "Đổi vai & lượt mở lời"}
         </button>
       </div>
 
       <div className="schedule-turn-hint">{turnHint}</div>
 
-      <div className="schedule-chat">
+      <div className="schedule-chat" ref={chatRef}>
         {messages.map((item, index) => {
           const canTranslate = Boolean(
             item.translation || item.userTranslation || item.explanation
@@ -307,7 +417,6 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
           );
         })}
         {loading && <div className="chat-typing">AI đang suy nghĩ...</div>}
-        <div ref={bottomRef} />
       </div>
 
       {error && <p className="form-error">{error}</p>}
@@ -323,7 +432,7 @@ export default function ScheduleDialogue({ board, onSpeak, onPractice }) {
             {agreementTranslation && <small>🇻🇳 {agreementTranslation}</small>}
           </div>
           <button type="button" className="btn-secondary" onClick={restart}>
-            Luyện lại
+            {examMode ? "Làm lại" : "Luyện lại"}
           </button>
         </div>
       ) : awaitingReport ? (

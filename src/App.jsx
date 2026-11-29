@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, CalendarClock, CheckCircle2, GraduationCap, Layers3, Link2, Mic, PenLine, Upload } from "lucide-react";
 import AppContent from "./components/AppContent";
 import AppModals from "./components/AppModals";
@@ -27,11 +27,30 @@ const NAV_ITEMS = [
   { id: "shared-link", label: "Thêm bằng link chia sẻ", icon: Link2 },
 ];
 
+const VIEW_KEY = "wortkarte.view.v1";
+
+function readView() {
+  try {
+    const value = window.localStorage.getItem(VIEW_KEY);
+    return NAV_ITEMS.some((item) => item.id === value) ? value : "home";
+  } catch {
+    return "home";
+  }
+}
+
 export default function App() {
   const [initialData] = useState(readLocalData);
-  const [view, setView] = useState("home");
+  const [view, setView] = useState(readView);
   const [mobileNav, setMobileNav] = useState(false);
   const [modal, setModal] = useState("");
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(VIEW_KEY, view);
+    } catch {
+      // Bỏ qua khi thiết bị chặn localStorage.
+    }
+  }, [view]);
 
   const { notice, setNotice, toast } = useNotice(initialData.error || "");
   const library = useLibrary({ initialData, toast, setNotice, setModal, setView });
@@ -40,10 +59,15 @@ export default function App() {
   const speaking = useSpeaking();
   const scheduleSpeaking = useScheduleSpeaking();
   const writing = useWriting();
-  const examFlow = useExam(library.cards, {
-    writingBoards: writing.allBoards,
-    scheduleBoards: scheduleSpeaking.allBoards,
-  });
+  const examFlow = useExam(
+    library.cards,
+    {
+      writingBoards: writing.allBoards,
+      speakingBoards: speaking.allBoards,
+      scheduleBoards: scheduleSpeaking.allBoards,
+    },
+    { toast }
+  );
   const practice = usePracticeProgress();
   const sharing = useSharing({
     library,

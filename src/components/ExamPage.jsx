@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -6,17 +6,34 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Headphones,
+  History,
   Lightbulb,
+  MessageCircle,
   Mic,
   PenLine,
   Play,
   RotateCcw,
+  Send,
   Sparkles,
+  Trash2,
   Volume2,
   XCircle,
 } from "lucide-react";
-import { EXAM_LEVELS, GRAMMAR_PASS, GRAMMAR_TOTAL, SKILL_PASS_TOTAL, SPEAKING_MIN_FROM_A22, getExamLevel } from "../lib/examLevels";
+import {
+  EXAM_DIFFICULTIES,
+  EXAM_LEVELS,
+  GRAMMAR_PASS,
+  GRAMMAR_TOTAL,
+  SKILL_PASS_TOTAL,
+  SPEAKING_MIN_FROM_A22,
+  getExamDifficulty,
+  getExamLevel,
+} from "../lib/examLevels";
+import { checkAnswer } from "../lib/aiSentence";
+import { checkExamQuestion } from "../lib/aiExam";
 import { countGermanWords } from "../lib/aiWriting";
+import ScheduleDialogue from "./ScheduleDialogue";
+import ConfirmModal from "./modals/ConfirmModal";
 
 const SECTION_ICONS = {
   grammar: BookOpenCheck,
@@ -34,6 +51,7 @@ function German({ children, className = "" }) {
 
 function LevelPicker({ flow }) {
   const selected = getExamLevel(flow.levelId);
+  const difficulty = getExamDifficulty(flow.difficulty);
   return (
     <div className="exam-page">
       <div className="exam-hero">
@@ -41,10 +59,10 @@ function LevelPicker({ flow }) {
           <div className="exam-eyebrow">LÀM BÀI TEST · 6 TRÌNH ĐỘ</div>
           <h1 className="section-title">Chọn trình độ bạn muốn thi thử</h1>
           <p className="exam-lead">
-            Mỗi trình độ có cấu trúc đề riêng. AI tạo biến thể câu hỏi và đoạn đề từ ngân hàng của trình độ đó,
-            còn SMS/Email và Teil 3 lấy ngẫu nhiên từ mục Luyện viết và Thống nhất lịch trình.
-            Bạn làm từng phần theo thứ tự, AI chấm bài viết và bài nói bằng tiếng Việt,
-            ngữ pháp, nghe và đọc được chấm ngay trên thiết bị.
+            Mỗi trình độ có cấu trúc đề riêng. Chọn trình độ và độ khó (dễ, vừa phải, khó, siêu khó),
+            AI sẽ soạn đề ngay khi bạn bấm bắt đầu từ ngân hàng của trình độ đó, còn SMS/Email và Teil 3
+            lấy ngẫu nhiên từ mục Luyện viết và Thống nhất lịch trình. Bạn làm từng phần theo thứ tự,
+            AI chấm bài viết và bài nói bằng tiếng Việt, ngữ pháp, nghe và đọc được chấm ngay trên thiết bị.
           </p>
         </div>
         <div className="exam-rule-card">
@@ -83,10 +101,45 @@ function LevelPicker({ flow }) {
         })}
       </div>
 
+      <div className="exam-difficulty-panel">
+        <div className="exam-difficulty-head">
+          <div>
+            <h2>Chọn độ khó đề</h2>
+            <p>
+              AI sẽ tạo đề theo <strong>{selected ? selected.label : "trình độ bạn chọn"}</strong> và độ khó
+              bạn chọn ở đây. Bạn có thể đổi độ khó trước khi bấm bắt đầu.
+            </p>
+          </div>
+          <span className="exam-difficulty-current">
+            {selected ? `${selected.label} · ` : ""}{difficulty.label}
+          </span>
+        </div>
+        <div className="exam-difficulty-grid">
+          {EXAM_DIFFICULTIES.map((item) => {
+            const active = item.id === flow.difficulty;
+            return (
+              <button
+                type="button"
+                key={item.id}
+                className={`exam-difficulty-card ${active ? "active" : ""}`}
+                onClick={() => flow.setDifficulty(item.id)}
+              >
+                <span className="exam-difficulty-label">{item.label}</span>
+                <span className="exam-difficulty-desc">{item.description}</span>
+                <span className="exam-difficulty-check">{active ? "Đã chọn" : "Chọn độ khó"}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <ExamHistory flow={flow} />
+
       <div className="exam-start-row">
         {selected ? (
           <p className="exam-selected-note">
-            Bạn đã chọn <strong>{selected.label}</strong> · {selected.summary}. Nhấn nút bên phải để bắt đầu.
+            Bạn đã chọn <strong>{selected.label}</strong> · độ khó <strong>{difficulty.label}</strong> · {selected.summary}.
+            Nhấn nút bên phải để bắt đầu.
           </p>
         ) : (
           <p className="exam-selected-note">Chọn một trình độ ở trên để xem cấu trúc đề trước khi làm bài.</p>
@@ -96,6 +149,80 @@ function LevelPicker({ flow }) {
         </button>
       </div>
     </div>
+  );
+}
+
+function ExamHistory({ flow }) {
+  const [confirmId, setConfirmId] = useState("");
+  const history = Array.isArray(flow.history) ? flow.history : [];
+  if (!history.length) return null;
+
+  return (
+    <section className="exam-history">
+      <div className="exam-history-head">
+        <div>
+          <h2><History size={18} /> Đề đã làm</h2>
+          <p>
+            Những đề AI đã soạn và bạn đã nộp, lưu trên thiết bị này. Bấm “Xem chi tiết” để lại xem
+            đáp án, nhận xét và điểm của từng lần làm.
+          </p>
+        </div>
+        <span className="exam-history-count">{history.length} bài</span>
+      </div>
+      <div className="exam-history-list">
+        {history.map((item) => {
+          const level = getExamLevel(item.levelId);
+          const evaluation = item.result?.evaluation || {};
+          const scoreText =
+            evaluation.type === "four-skills"
+              ? `${evaluation.total || 0}/100`
+              : `${evaluation.grammar?.correct || 0}/${GRAMMAR_TOTAL} Grammatik`;
+          return (
+            <div className="exam-history-item" key={item.id}>
+              <div className="exam-history-info">
+                <strong>
+                  {level?.label || item.levelId} · {getExamDifficulty(item.difficulty).label}
+                </strong>
+                <span>
+                  {new Date(item.finishedAt).toLocaleString("vi-VN")} · {scoreText}
+                </span>
+              </div>
+              <span className={`exam-history-status ${item.passed ? "passed" : "failed"}`}>
+                {item.passed ? "Đỗ" : "Trượt"}
+              </span>
+              <div className="exam-history-actions">
+                <button
+                  type="button"
+                  className="btn-secondary btn-small"
+                  onClick={() => flow.openHistory(item.id)}
+                >
+                  Xem chi tiết
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger btn-small"
+                  aria-label="Xóa bài thi"
+                  onClick={() => setConfirmId(item.id)}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {confirmId && (
+        <ConfirmModal
+          title="Xóa bài thi"
+          message="Bạn muốn xóa bài thi này khỏi lịch sử? Hành động này không thể hoàn tác."
+          onConfirm={() => {
+            flow.deleteHistory(confirmId);
+            setConfirmId("");
+          }}
+          onClose={() => setConfirmId("")}
+        />
+      )}
+    </section>
   );
 }
 
@@ -260,7 +387,268 @@ function BoardView({ boardA, boardB }) {
   );
 }
 
+function ExamVocabTask({ task, flow, onSpeak }) {
+  const { state } = flow;
+  const turns = state.speaking?.[task.id]?.turns || {};
+  const askCards = task.cards?.ask || [];
+  const answerCards = task.cards?.answer || [];
+  const total = askCards.length + answerCards.length;
+  const locked = Boolean(state.grades[task.id]);
+  const [drafts, setDrafts] = useState({});
+  const [checking, setChecking] = useState("");
+  const [errors, setErrors] = useState({});
+
+  function setDraft(id, value) {
+    setDrafts((previous) => ({ ...previous, [id]: value }));
+  }
+
+  async function submitAsk(card) {
+    const key = `ask-${card.id}`;
+    const question = String(drafts[key] || "").trim();
+    if (!question) {
+      setErrors((previous) => ({ ...previous, [key]: "Hãy viết câu hỏi tiếng Đức trước khi gửi." }));
+      return;
+    }
+    setChecking(key);
+    setErrors((previous) => ({ ...previous, [key]: "" }));
+    try {
+      const result = await checkExamQuestion(
+        flow.levelId,
+        card,
+        question,
+        flow.exam?.difficulty || flow.difficulty
+      );
+      flow.setSpeakingTurn(
+        task.id,
+        key,
+        {
+          kind: "ask",
+          label: `Câu hỏi với „${card.word}“`,
+          question,
+          correct: result.correct,
+          corrected: result.corrected,
+          explanation: result.explanation,
+          answer: result.answer,
+          answerTranslation: result.answerTranslation,
+          reference: result.answer,
+        },
+        task,
+        total
+      );
+    } catch (caught) {
+      setErrors((previous) => ({ ...previous, [key]: caught.message || "AI chưa kiểm tra được. Hãy thử lại." }));
+    } finally {
+      setChecking("");
+    }
+  }
+
+  async function submitAnswer(card) {
+    const key = `answer-${card.id}`;
+    const answer = String(drafts[key] || "").trim();
+    if (!answer) {
+      setErrors((previous) => ({ ...previous, [key]: "Hãy viết câu trả lời tiếng Đức trước khi gửi." }));
+      return;
+    }
+    setChecking(key);
+    setErrors((previous) => ({ ...previous, [key]: "" }));
+    try {
+      const result = await checkAnswer(
+        { front: card.word, back: card.meaning },
+        card.question,
+        answer,
+        flow.levelId,
+        card.expectedAnswer
+      );
+      flow.setSpeakingTurn(
+        task.id,
+        key,
+        {
+          kind: "answer",
+          label: `Câu trả lời với „${card.word}“`,
+          answer,
+          correct: result.correct,
+          corrected: result.corrected,
+          explanation: result.explanation,
+          reference: card.expectedAnswer,
+        },
+        task,
+        total
+      );
+    } catch (caught) {
+      setErrors((previous) => ({ ...previous, [key]: caught.message || "AI chưa chấm được. Hãy thử lại." }));
+    } finally {
+      setChecking("");
+    }
+  }
+
+  const completed = total > 0 && Object.keys(turns).length >= total;
+
+  return (
+    <div className="exam-vocab">
+      <div className="exam-vocab-intro">
+        <MessageCircle size={18} />
+        <p>
+          AI vừa tạo {askCards.length} thẻ để <strong>bạn đặt câu hỏi</strong> và {answerCards.length} thẻ để
+          <strong> AI hỏi bạn</strong>. Mỗi lượt được kiểm tra ngay; giải thích bằng tiếng Việt.
+        </p>
+      </div>
+
+      <div className="exam-vocab-grid">
+        <section className="exam-vocab-column">
+          <h3>Bạn hỏi · AI trả lời</h3>
+          {askCards.map((card) => {
+            const key = `ask-${card.id}`;
+            const turn = turns[key];
+            return (
+              <div className="exam-vocab-card" key={key}>
+                <div className="exam-vocab-word">
+                  <German>{card.word}</German>
+                  <span>{card.meaning}</span>
+                </div>
+                {card.hint && <p className="exam-muted">Gợi ý: {card.hint}</p>}
+                <label htmlFor={`exam-${key}`}>Câu hỏi tiếng Đức của bạn</label>
+                <textarea
+                  id={`exam-${key}`}
+                  className="exam-textarea compact"
+                  rows={2}
+                  value={drafts[key] || ""}
+                  disabled={Boolean(turn) || locked || checking === key}
+                  placeholder={`Stellen Sie eine Frage mit „${card.word}“…`}
+                  onChange={(event) => setDraft(key, event.target.value)}
+                />
+                {errors[key] && <p className="form-error">{errors[key]}</p>}
+                {!turn && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-small"
+                    disabled={locked || checking === key}
+                    onClick={() => submitAsk(card)}
+                  >
+                    <Send size={14} /> {checking === key ? "AI đang trả lời…" : "Gửi câu hỏi"}
+                  </button>
+                )}
+                {turn && (
+                  <div className={`exam-turn-feedback ${turn.correct ? "good" : "weak"}`}>
+                    <span className="exam-feedback-label">AI kiểm tra câu hỏi</span>
+                    <German>{turn.corrected}</German>
+                    <span className="exam-feedback-label">AI trả lời bằng tiếng Đức</span>
+                    <German>{turn.answer}</German>
+                    {turn.answerTranslation && <small>🇻🇳 {turn.answerTranslation}</small>}
+                    {turn.explanation && <p>{turn.explanation}</p>}
+                    <button type="button" className="btn-ghost btn-small" onClick={() => onSpeak(turn.answer)}>
+                      <Volume2 size={13} /> Nghe câu trả lời
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+
+        <section className="exam-vocab-column">
+          <h3>AI hỏi · bạn trả lời</h3>
+          {answerCards.map((card) => {
+            const key = `answer-${card.id}`;
+            const turn = turns[key];
+            return (
+              <div className="exam-vocab-card" key={key}>
+                <div className="exam-vocab-word">
+                  <German>{card.word}</German>
+                  <span>{card.meaning}</span>
+                </div>
+                <div className="exam-ai-question">
+                  <German>{card.question}</German>
+                  <button type="button" className="voice-button" onClick={() => onSpeak(card.question)}>
+                    <Volume2 size={13} />
+                  </button>
+                </div>
+                {card.translation && <p className="exam-muted">Nghĩa: {card.translation}</p>}
+                {card.hint && <p className="exam-muted">Gợi ý: {card.hint}</p>}
+                <label htmlFor={`exam-${key}`}>Câu trả lời của bạn</label>
+                <textarea
+                  id={`exam-${key}`}
+                  className="exam-textarea compact"
+                  rows={2}
+                  value={drafts[key] || ""}
+                  disabled={Boolean(turn) || locked || checking === key}
+                  placeholder="Antworten Sie auf Deutsch…"
+                  onChange={(event) => setDraft(key, event.target.value)}
+                />
+                {errors[key] && <p className="form-error">{errors[key]}</p>}
+                {!turn && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-small"
+                    disabled={locked || checking === key}
+                    onClick={() => submitAnswer(card)}
+                  >
+                    <Send size={14} /> {checking === key ? "AI đang chấm…" : "Gửi câu trả lời"}
+                  </button>
+                )}
+                {turn && (
+                  <div className={`exam-turn-feedback ${turn.correct ? "good" : "weak"}`}>
+                    <span className="exam-feedback-label">Câu đã sửa đúng bằng tiếng Đức</span>
+                    <German>{turn.corrected}</German>
+                    {turn.reference && (
+                      <>
+                        <span className="exam-feedback-label">Đáp án mẫu</span>
+                        <German>{turn.reference}</German>
+                      </>
+                    )}
+                    {turn.explanation && <p>{turn.explanation}</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      </div>
+
+      <p className={`exam-vocab-status ${completed ? "done" : ""}`}>
+        {completed
+          ? `Đã hoàn thành ${total}/${total} lượt. Bấm “Chấm phần này” để xem điểm.`
+          : `Đã xong ${Object.keys(turns).length}/${total} lượt.`}
+      </p>
+      {state.grades[task.id] && <GradeCard task={task} grade={state.grades[task.id]} />}
+    </div>
+  );
+}
+
+function ExamPlanningChatTask({ task, flow, onSpeak }) {
+  const chat = flow.state.speaking?.[task.id]?.chat;
+  const board = useMemo(
+    () => ({ id: task.id, question: task.question || task.prompt, sheets: task.sheets }),
+    [task.id, task.question, task.prompt, task.sheets]
+  );
+  return (
+    <div className="exam-task">
+      <div className="exam-task-head">
+        <span className="exam-task-label">{task.label || "Teil 3"}</span>
+        {task.format && <span className="exam-format-badge">{task.format}</span>}
+      </div>
+      <p className="exam-muted">{task.prompt}</p>
+      <ScheduleDialogue
+        board={board}
+        onSpeak={onSpeak}
+        examMode
+        initialChat={chat}
+        onExamFinish={(result) => flow.setSpeakingChat(task.id, result)}
+        onExamReset={() => flow.resetSpeakingChat(task.id)}
+        onExamChange={(data) => flow.setSpeakingChat(task.id, data)}
+      />
+      {flow.state.grades[task.id] && <GradeCard task={task} grade={flow.state.grades[task.id]} />}
+      {!chat?.done && <p className="exam-vocab-status">Hãy trò chuyện đến khi chốt được lịch rồi bấm “Chấm phần này”.</p>}
+    </div>
+  );
+}
+
 function TaskView({ task, section, state, flow, onSpeak }) {
+  if (task.speakingMode === "vocab") {
+    return <ExamVocabTask task={task} flow={flow} onSpeak={onSpeak} />;
+  }
+  if (task.speakingMode === "planning-chat") {
+    return <ExamPlanningChatTask task={task} flow={flow} onSpeak={onSpeak} />;
+  }
   const answer = state.taskAnswers[task.id] || "";
   const grade = state.grades[task.id];
   const followUps = state.followUps[task.id] || [];
@@ -339,6 +727,17 @@ function TaskView({ task, section, state, flow, onSpeak }) {
   );
 }
 
+function speakingTaskReady(task, state) {
+  if (task.speakingMode === "vocab") {
+    const total = (task.cards?.ask?.length || 0) + (task.cards?.answer?.length || 0);
+    return total > 0 && Object.keys(state.speaking?.[task.id]?.turns || {}).length >= total;
+  }
+  if (task.speakingMode === "planning-chat") {
+    return Boolean(state.speaking?.[task.id]?.chat?.done);
+  }
+  return Boolean(String(state.taskAnswers[task.id] || "").trim());
+}
+
 function WrittenView({ section, state, flow, onSpeak }) {
   return (
     <div className="exam-task-list">
@@ -367,9 +766,15 @@ function ExamRunner({ flow, onSpeak }) {
       }
       return true;
     }
-    const missing = section.tasks.find((task) => !String(state.taskAnswers[task.id] || "").trim());
+    const missing = section.tasks.find((task) => !speakingTaskReady(task, state));
     if (missing) {
-      flow.setError("Hãy trả lời đủ các nhiệm vụ trong phần này trước khi nộp.");
+      if (missing.speakingMode === "vocab") {
+        flow.setError("Hãy hoàn thành cả 8 lượt thẻ từ trong Teil 1 trước khi nộp.");
+      } else if (missing.speakingMode === "planning-chat") {
+        flow.setError("Hãy trò chuyện đến khi chốt được lịch trong Teil 3 trước khi nộp.");
+      } else {
+        flow.setError("Hãy trả lời đủ các nhiệm vụ trong phần này trước khi nộp.");
+      }
       return false;
     }
     return true;
@@ -396,6 +801,7 @@ function ExamRunner({ flow, onSpeak }) {
         </button>
         <div className="exam-runner-title">
           <span className="exam-level-badge">{exam.levelId}</span>
+          <span className="exam-format-badge">{getExamDifficulty(exam.difficulty).label}</span>
           <h1 className="section-title">{section.title}</h1>
         </div>
         <span className="exam-progress-label">
@@ -489,7 +895,9 @@ function ExamResult({ flow, actions }) {
           {evaluation.passed ? <CheckCircle2 size={30} /> : <XCircle size={30} />}
         </div>
         <div>
-          <div className="exam-eyebrow">KẾT QUẢ BÀI THI · {level?.label || result.levelId}</div>
+          <div className="exam-eyebrow">
+            KẾT QUẢ BÀI THI · {level?.label || result.levelId} · {getExamDifficulty(result.difficulty).label}
+          </div>
           <h1 className="section-title">{evaluation.passed ? "Đỗ" : "Trượt"}</h1>
           <p>{evaluation.reason}</p>
         </div>
@@ -611,6 +1019,9 @@ function ExamResult({ flow, actions }) {
         <button type="button" className="btn-secondary" onClick={flow.exitExam}>
           Chọn trình độ khác
         </button>
+        <button type="button" className="btn-secondary" onClick={flow.exitExam}>
+          <History size={16} /> Xem lịch sử bài thi
+        </button>
       </div>
     </div>
   );
@@ -621,7 +1032,13 @@ function isMcqDetail(type) {
 }
 
 export default function ExamPage({ flow, onSpeak = () => {}, actions }) {
+  const firstRenderRef = useRef(true);
   useEffect(() => {
+    // Không cuộn trang khi vừa tải lại và khôi phục bài đang làm / kết quả.
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
     if (!flow.exam && !flow.result) window.scrollTo({ top: 0, behavior: "smooth" });
   }, [flow.exam, flow.result]);
 

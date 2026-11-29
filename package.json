@@ -2,7 +2,7 @@
   "name": "flashcard-cloud",
   "private": true,
   "version": "1.0.0",
-  "description": "Ứng dụng flashcard WortKarte cho web và macOS.",
+  "description": "Ứng dụng flashcard WortKarte cho web, macOS và Windows.",
   "type": "module",
   "main": "electron/main.cjs",
   "scripts": {
@@ -11,7 +11,8 @@
     "preview": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy",
     "desktop:run": "npm run build && electron .",
-    "desktop:mac": "npm run build && electron-builder --mac dmg --x64 --arm64"
+    "desktop:mac": "npm run build && electron-builder --mac dmg --x64 --arm64",
+    "desktop:win": "npm run build && electron-builder --win nsis --x64 --arm64"
   },
   "build": {
     "appId": "vn.wortkarte.flashcards",
@@ -39,6 +40,24 @@
     },
     "dmg": {
       "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "${productName}-${version}-${arch}-setup.${ext}"
     }
   },
   "dependencies": {

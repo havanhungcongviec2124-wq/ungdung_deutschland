@@ -6,6 +6,35 @@ export const SKILL_TOTAL = 25;
 export const SKILL_PASS_TOTAL = 60;
 export const SPEAKING_MIN_FROM_A22 = 15;
 
+// Độ khó do người học chọn trước khi bấm bắt đầu; AI dùng để tạo đề phù hợp.
+export const DEFAULT_EXAM_DIFFICULTY = "medium";
+export const EXAM_DIFFICULTIES = [
+  {
+    id: "easy",
+    label: "Đề dễ",
+    description: "Câu ngắn, từ vựng quen thuộc, ít bẫy ngữ pháp.",
+  },
+  {
+    id: "medium",
+    label: "Vừa phải",
+    description: "Độ khó chuẩn theo trình độ bạn đã chọn.",
+  },
+  {
+    id: "hard",
+    label: "Khó",
+    description: "Câu dài hơn, từ vựng ít quen, ngữ pháp phức tạp hơn.",
+  },
+  {
+    id: "expert",
+    label: "Siêu khó",
+    description: "Tình huống thực tế, câu phức, yêu cầu diễn đạt tự nhiên.",
+  },
+];
+
+export function getExamDifficulty(id) {
+  return EXAM_DIFFICULTIES.find((item) => item.id === id) || EXAM_DIFFICULTIES[1];
+}
+
 export const EXAM_LEVELS = [
   {
     id: "A1.1",
@@ -16,7 +45,7 @@ export const EXAM_LEVELS = [
       "Grammatik · 25 câu trắc nghiệm",
       "Viết lại câu theo chủ ngữ",
       "Đặt câu với 4 thẻ từ ngẫu nhiên",
-      "Giới thiệu bản thân + 3–4 câu hỏi AI",
+      "Sprechen · 4 thẻ bạn hỏi AI + 4 thẻ AI hỏi bạn",
     ],
   },
   {
@@ -27,7 +56,7 @@ export const EXAM_LEVELS = [
     structure: [
       "Grammatik · 25 câu trắc nghiệm",
       "Schreiben · 1 SMS hoặc E-Mail ngẫu nhiên",
-      "Sprechen · giới thiệu + 3–4 câu hỏi AI",
+      "Sprechen · 4 thẻ bạn hỏi AI + 4 thẻ AI hỏi bạn",
       "Luyện bổ trợ · viết lại câu và 4 thẻ từ",
     ],
   },
@@ -41,7 +70,7 @@ export const EXAM_LEVELS = [
       "Hören · 15 câu",
       "Lesen · 15 câu",
       "Schreiben · 1 SMS + 1 E-Mail",
-      "Sprechen · 1 chủ đề thẻ từ",
+      "Sprechen · Teil 1 thẻ từ + Teil 2 đề từ Luyện nói",
     ],
   },
   {
@@ -53,7 +82,7 @@ export const EXAM_LEVELS = [
       "Grammatik · 25 câu (điểm riêng)",
       "Hören · 20 câu / Lesen · 20 câu (mỗi kỹ năng /25)",
       "Schreiben · 1 SMS + 1 E-Mail",
-      "Sprechen · Teil 1 + Teil 2 + Teil 3",
+      "Sprechen · thẻ từ + đề Luyện nói + hội thoại chốt lịch",
     ],
   },
   {

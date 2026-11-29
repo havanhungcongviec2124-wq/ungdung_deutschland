@@ -41,10 +41,10 @@ npm run deploy
 
 Ứng dụng là PWA nên không cần đăng qua App Store hoặc Play Store. Hãy mở ứng dụng bằng Internet ít nhất một lần để cài service worker và tải cache (bao gồm giao diện, mã chạy và dữ liệu OCR). Sau đó có thể mở từ màn hình chính, tạo/sửa/ôn thẻ và nhận diện ảnh mà không cần Wi-Fi hay mạng di động. Thẻ và tiến độ vẫn lưu riêng trong trình duyệt của từng thiết bị, không tự chuyển sang máy người khác. Cập nhật ứng dụng cần kết nối Internet.
 
-Logo dùng chung cho thanh bên, favicon và icon cài đặt được lấy từ `img/logo.png`, sau đó tạo ra các icon trong `public/` (và `build/icon.icns` cho bản Mac). Mỗi lần nội dung logo hoặc một trong các icon đó đổi, bản build tự tạo mã phiên bản mới cho toàn bộ đường dẫn logo/icon. Nút **Cập nhật ứng dụng** sẽ dọn cache cũ, tải lại trang và nhờ đó logo trên web lẫn icon link/install đều đổi theo ngay mà không cần sửa tay hay xóa dữ liệu.
+Logo dùng chung cho thanh bên, favicon và icon cài đặt được lấy từ `img/logo.png`, sau đó tạo ra các icon trong `public/` (và `build/icon.icns` / `build/icon.ico` cho bản Mac / Windows). Mỗi lần nội dung logo hoặc một trong các icon đó đổi, bản build tự tạo mã phiên bản mới cho toàn bộ đường dẫn logo/icon. Nút **Cập nhật ứng dụng** sẽ dọn cache cũ, tải lại trang và nhờ đó logo trên web lẫn icon link/install đều đổi theo ngay mà không cần sửa tay hay xóa dữ liệu.
 
-## 5. Tạo ứng dụng Mac tải về
-Trên macOS, chạy `npm run desktop:mac` để tạo bộ cài DMG Intel và Apple Silicon trong thư mục `release/`. Bản Mac lưu dữ liệu riêng trên máy và chạy OCR ngoại tuyến. Chia sẻ thư mục từ ứng dụng Mac sẽ tạo link mở trên website; dữ liệu không tự đồng bộ với bản web. Bản DMG chưa ký/notarize cần tài khoản Apple Developer để phân phối ngoài máy phát triển mà không hiện cảnh báo Gatekeeper.
+## 5. Tạo ứng dụng Mac và Windows tải về
+Trên macOS, chạy `npm run desktop:mac` để tạo bộ cài DMG Intel và Apple Silicon, hoặc `npm run desktop:win` để tạo bộ cài NSIS `.exe` cho Windows x64 và ARM64. Kết quả nằm trong thư mục `release/`. Cả bản desktop đều lưu dữ liệu riêng trên máy và chạy OCR ngoại tuyến. Chia sẻ thư mục từ ứng dụng desktop sẽ tạo link mở trên website; dữ liệu không tự đồng bộ với bản web. Bản DMG chưa ký/notarize cần tài khoản Apple Developer để phân phối ngoài máy phát triển mà không hiện cảnh báo Gatekeeper; bản `.exe` cũng chưa được ký số nên Windows có thể hiện cảnh báo SmartScreen lần đầu chạy.
 
 ## 6. Cách nhập dữ liệu
 Dán mỗi dòng một từ theo định dạng:
@@ -113,7 +113,7 @@ Lưu ý:
 - Nếu bạn từng dán key vào nơi công khai (ví dụ trò chuyện, screenshot), hãy xóa key đó trong Google AI Studio và tạo key mới.
 
 ## 9. Làm bài Test theo trình độ
-Mục **Làm bài Test** trên thanh điều hướng có 6 trình độ A1.1, A1.2, A2.1, A2.2, B1.1 và B1.2. Chọn trình độ là cấu trúc đề tương ứng hiện ngay. Câu hỏi và đoạn Hören/Lesen do AI tạo **biến thể mới từ ngân hàng riêng của từng trình độ** mỗi lần làm (có mã seed riêng, phần nào AI lỗi thì dùng đề ngân hàng). Riêng SMS/E-Mail lấy ngẫu nhiên từ bộ đề của mục **Luyện viết SMS và Thư**, còn Teil 3 lấy từ bộ đề A/B của mục **Thống nhất lịch trình** — kể cả đề bạn tự thêm hoặc chỉnh sửa. Không sao chép đề có bản quyền từ nguồn bên ngoài.
+Mục **Làm bài Test** trên thanh điều hướng có 6 trình độ A1.1, A1.2, A2.1, A2.2, B1.1 và B1.2. Chọn trình độ là cấu trúc đề tương ứng hiện ngay, rồi chọn một trong 4 độ khó **Đề dễ / Vừa phải / Khó / Siêu khó**. AI chỉ bắt đầu soạn đề khi bạn bấm **Bắt đầu làm bài**, dùng cả trình độ lẫn độ khó đã chọn (độ khó được gửi trong yêu cầu sinh đề, thẻ nói và chấm bài, đồng thời nằm trong khóa cache nên các mức khác nhau không dùng chung đề). Câu hỏi và đoạn Hören/Lesen do AI tạo **biến thể mới từ ngân hàng riêng của từng trình độ** mỗi lần làm (có mã seed riêng, phần nào AI lỗi thì dùng đề ngân hàng). Riêng SMS/E-Mail lấy ngẫu nhiên từ bộ đề của mục **Luyện viết SMS và Thư**, còn Teil 3 lấy từ bộ đề A/B của mục **Thống nhất lịch trình** — kể cả đề bạn tự thêm hoặc chỉnh sửa. Không sao chép đề có bản quyền từ nguồn bên ngoài.
 
 - **A1.1:** Grammatik 25 câu, viết lại câu theo chủ ngữ, đặt câu với 4 thẻ từ ngẫu nhiên và giới thiệu bản thân kèm 3–4 câu hỏi phụ của AI; chưa có Hören/Lesen.
 - **A1.2:** Grammatik 25 câu, 1 SMS hoặc E-Mail ngẫu nhiên, speaking kèm AI, cộng 2 bài luyện bổ trợ (viết lại câu và 4 thẻ từ).
@@ -122,6 +122,8 @@ Mục **Làm bài Test** trên thanh điều hướng có 6 trình độ A1.1, A
 - **B1.1/B1.2:** cấu trúc Goethe B1 rút gọn, Hören 3 Teil / 20 câu, Lesen 20 câu; B1.2 dùng ngân hàng đề và đề viết/nói khó hơn B1.1.
 
 Quy định chấm: **Grammatik luôn 25 câu trắc nghiệm, đỗ riêng từ 18/25 và không cộng vào tổng 4 kỹ năng.** Từ A2.1, mỗi kỹ năng Hören/Lesen/Schreiben/Sprechen tối đa 25 điểm, tổng /100 và đỗ từ 60/100; từ A2.2 cần thêm **Sprechen tối thiểu 15/25** dù tổng đã đạt. AI chấm bài viết và bài nói (ngữ pháp, từ vựng, chính tả, cấu trúc, hoàn thành nhiệm vụ, giao tiếp; có dữ liệu âm thanh thì mới xét phát âm/độ trôi chảy/phản xạ), trả điểm, đáp án mẫu, câu đã sửa bằng tiếng Đức, lỗi cụ thể và giải thích bằng tiếng Việt. Trang kết quả hiện riêng Grammatik, 4 kỹ năng, tổng điểm, Đỗ/Trượt, kỹ năng yếu, chi tiết lỗi và gợi ý bài học cần ôn tập. Transcript Hören chỉ hiện ở trang kết quả.
+
+**Lưu tiến trình và lịch sử:** bài đang làm (trình độ, độ khó, phần hiện tại, câu trả lời, toàn bộ hội thoại Teil 3 kể cả câu đang gõ dở) được lưu tự động trên thiết bị. Tải lại trang, AI sinh đề lỗi hoặc AI chấm lỗi vẫn tiếp tục đúng chỗ đang làm, không phải bắt đầu lại; riêng Lesen Teil 4 luôn giữ thứ tự phương án **A → B → C → D → E**, không dời đáp án đúng lên đầu, và ô nhập liệu Sprechen không làm nhảy trang khi gõ. Sau khi nộp bài, đề cùng điểm số và nhận xét được lưu ở phần **Đề đã làm** ngay trang chọn trình độ (tối đa 20 bài gần nhất): bấm **Xem chi tiết** để mở lại kết quả, bấm biểu tượng thùng rác để xóa từng bài.
 
 Hören dùng giọng đọc `de-DE` có sẵn của trình duyệt, có nút **Nghe lại**. Các yêu cầu AI (sinh đề và chấm bài) được gọi song song theo từng phần; bài tự luận được chấm theo nhóm tối đa 4 item/yêu cầu để phù hợp với giới hạn 15 yêu cầu AI/phút/IP. API key chỉ nằm trong Worker (`GEMINI_API_KEY`), không đưa vào biến `VITE_*`.
 

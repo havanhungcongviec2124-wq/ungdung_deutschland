@@ -58,6 +58,25 @@ const LEVEL_GUIDANCE = {
     "B2.2 (cuối B2): câu dài tự nhiên, diễn đạt ý kiến, câu gián tiếp và từ nối nâng cao.",
 };
 
+const EXAM_DIFFICULTIES = new Set(["easy", "medium", "hard", "expert"]);
+const DEFAULT_EXAM_DIFFICULTY = "medium";
+const EXAM_DIFFICULTY_LABELS = {
+  easy: "đề dễ",
+  medium: "vừa phải",
+  hard: "khó",
+  expert: "siêu khó",
+};
+const EXAM_DIFFICULTY_GUIDANCE = {
+  easy:
+    "Độ khó DỄ (đề dễ): ưu tiên câu ngắn, từ vựng rất quen thuộc, tối đa một bẫy ngữ pháp đơn giản; giải thích rõ ràng bằng tiếng Việt.",
+  medium:
+    "Độ khó VỪA PHẢI: giữ đúng mức độ khó chuẩn của trình độ đã chọn, không nâng cũng không hạ.",
+  hard:
+    "Độ khó KHÓ: câu dài hơn, từ vựng ít quen hơn nhưng vẫn trong phạm vi trình độ, có thể có một hoặc hai bẫy ngữ pháp hoặc chi tiết cần suy luận.",
+  expert:
+    "Độ khó SIÊU KHÓ: dùng tình huống thực tế, câu phức tự nhiên và nhiều chi tiết cần phân biệt; chỉ dùng cấu trúc khó nhất mà trình độ đã chọn cho phép, không vượt quá trình độ.",
+};
+
 const SENTENCE_PROMPT_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -201,6 +220,42 @@ const EXAM_GRADE_SCHEMA = {
     grades: { type: "ARRAY", items: EXAM_GRADE_ITEM_SCHEMA },
   },
   required: ["grades"],
+};
+
+// Sprechen Teil 1 của bài thi: thẻ từ do AI tạo, bạn hỏi AI và AI hỏi lại bạn.
+const EXAM_SPEAKING_CARD_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    id: { type: "STRING" },
+    word: { type: "STRING" },
+    meaning: { type: "STRING" },
+    hint: { type: "STRING" },
+    question: { type: "STRING" },
+    translation: { type: "STRING" },
+    expectedAnswer: { type: "STRING" },
+  },
+  required: ["word", "meaning"],
+};
+
+const EXAM_SPEAKING_CARDS_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    askCards: { type: "ARRAY", items: EXAM_SPEAKING_CARD_SCHEMA },
+    answerCards: { type: "ARRAY", items: EXAM_SPEAKING_CARD_SCHEMA },
+  },
+  required: ["askCards", "answerCards"],
+};
+
+const EXAM_SPEAKING_QUESTION_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    correct: { type: "BOOLEAN" },
+    corrected: { type: "STRING" },
+    explanation: { type: "STRING" },
+    answer: { type: "STRING" },
+    answerTranslation: { type: "STRING" },
+  },
+  required: ["correct", "corrected", "explanation", "answer", "answerTranslation"],
 };
 
 const EXAM_GENERATE_MCQ_SCHEMA = {
@@ -442,6 +497,16 @@ function normalizeAiLevel(value) {
 
 function levelGuidance(level) {
   return LEVEL_GUIDANCE[normalizeAiLevel(level)] || LEVEL_GUIDANCE[DEFAULT_AI_LEVEL];
+}
+
+function normalizeExamDifficulty(value) {
+  const difficulty = cleanText(value, 16).toLowerCase();
+  return EXAM_DIFFICULTIES.has(difficulty) ? difficulty : DEFAULT_EXAM_DIFFICULTY;
+}
+
+function examDifficultyGuidance(value) {
+  const difficulty = normalizeExamDifficulty(value);
+  return `${EXAM_DIFFICULTY_GUIDANCE[difficulty]}`;
 }
 
 // Từ chức năng tiếng Đức không nên dùng để so sánh ý nghĩa câu trả lời.
@@ -1618,9 +1683,9 @@ async function writingCheck(request, env) {
   return json(responseBody, 200, { "x-ai-cache": "miss" });
 }
 
-function examGradeInstruction(level) {
+function examGradeInstruction(level, difficulty) {
   return (
-    `Chấm bài thi thử tiếng Đức ở trình độ ${normalizeAiLevel(level)}. ${levelGuidance(level)} ` +
+    `Chấm bài thi thử tiếng Đức ở trình độ ${normalizeAiLevel(level)}, độ khó ${EXAM_DIFFICULTY_LABELS[normalizeExamDifficulty(difficulty)]}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
     "Dữ liệu gửi kèm ở note là một mảng JSON gồm các item cần chấm, theo thứ tự. " +
     "Mỗi item có: id, taskType (rewrite/cards/writing/speaking/planning), prompt là đề bằng tiếng Đức, " +
     "hints là các ý gợi ý, answer là câu trả lời tiếng Đức của bạn, maxScore là điểm tối đa, " +
@@ -1649,6 +1714,7 @@ async function examGrade(request, env) {
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
 
   const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
   const rawItems = Array.isArray(body?.items) ? body.items.slice(0, 4) : [];
   if (!rawItems.length) return json({ error: "Thiếu bài cần chấm." }, 400);
 
@@ -1674,7 +1740,7 @@ async function examGrade(request, env) {
     });
   }
 
-  const payload = { level, items };
+  const payload = { level, difficulty, items };
   const cacheKey = await aiCacheKey("exam-grade-v1", payload);
   const cached = await readAiCache(env, cacheKey);
   if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
@@ -1685,8 +1751,8 @@ async function examGrade(request, env) {
 
   const result = await callAi(
     env,
-    examGradeInstruction(level),
-    { level, word: "Chấm bài thi thử", note: JSON.stringify(items) },
+    examGradeInstruction(level, difficulty),
+    { level, difficulty, word: "Chấm bài thi thử", note: JSON.stringify(items) },
     "",
     EXAM_GRADE_SCHEMA,
     1536,
@@ -1726,8 +1792,10 @@ async function examGrade(request, env) {
 }
 
 function examGenerateInstruction(section, level, count, options = {}) {
+  const difficulty = normalizeExamDifficulty(options.difficulty);
   const intro =
-    `Soạn đề thi thử tiếng Đức ở trình độ ${normalizeAiLevel(level)}. ${levelGuidance(level)} ` +
+    `Soạn đề thi thử tiếng Đức ở trình độ ${normalizeAiLevel(level)}, độ khó ${EXAM_DIFFICULTY_LABELS[difficulty]}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
+    "Áp dụng độ khó này cho mọi câu hỏi, đoạn đề, đáp án và giải thích. " +
     "Dữ liệu trong trường note là một mảng các đề MẪU từ ngân hàng riêng của ứng dụng. " +
     "Hãy giữ đúng trình độ, chủ đề và dạng bài của mẫu nhưng VIẾT LẠI bằng nội dung hoàn toàn MỚI. " +
     "Không sao chép nguyên văn mẫu, không lấy đề có bản quyền từ nguồn bên ngoài, không nhắc đến mã seed. " +
@@ -1763,7 +1831,7 @@ function examGenerateInstruction(section, level, count, options = {}) {
         const label = String(item?.part || `Teil ${index + 1}`);
         const opts = Math.min(5, Math.max(2, Math.round(Number(item?.options) || 3)));
         if (kind === "ads") {
-          return `${label}: tạo đúng 5 quảng cáo ngắn trong ads với label A, B, C, D, E (mỗi quảng cáo 1–2 câu), kèm đúng 5 câu text mô tả nhu cầu của một người; options là đúng 5 chữ cái A, B, C, D, E và answer là chữ cái quảng cáo phù hợp nhất.`;
+          return `${label}: tạo đúng 5 quảng cáo ngắn trong ads với label A, B, C, D, E (mỗi quảng cáo 1–2 câu), kèm đúng 5 câu text mô tả nhu cầu của một người; options là đúng 5 chữ cái A, B, C, D, E THEO ĐÚNG THỨ TỰ đó, không đưa đáp án lên đầu; answer là chữ cái quảng cáo phù hợp nhất.`;
         }
         if (kind === "matching") {
           return `${label}: 1 đoạn thông tin chia rõ thành 3 khu vực A, B, C, kèm đúng 5 câu hỏi "Wo passt das am besten?" với đúng ${opts} phương án là tên các khu vực.`;
@@ -1930,6 +1998,7 @@ async function examGenerate(request, env) {
     return json({ error: "Phần đề không hợp lệ." }, 400);
   }
   const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
   const count = Math.min(25, Math.max(1, Math.round(Number(body?.count) || 1)));
   const seed = cleanText(body?.seed, 60) || String(Date.now());
   const samples = Array.isArray(body?.samples)
@@ -1951,7 +2020,7 @@ async function examGenerate(request, env) {
     optionCount: Math.min(5, Math.max(2, Math.round(Number(body?.optionCount) || 4))),
     parts,
   };
-  const payload = { level, section, count, seed, samples, ...generateOptions };
+  const payload = { level, section, difficulty, count, seed, samples, ...generateOptions };
 
   // Mỗi lần làm bài có seed riêng nên cache không làm đề bị lặp giữa các lần.
   const cacheKey = await aiCacheKey("exam-generate-v1", payload);
@@ -1974,7 +2043,7 @@ async function examGenerate(request, env) {
           : 1024;
   const result = await callAi(
     env,
-    examGenerateInstruction(section, level, count, generateOptions),
+    examGenerateInstruction(section, level, count, { ...generateOptions, difficulty }),
     { level, word: "Tạo đề thi thử", note: JSON.stringify(payload) },
     "",
     EXAM_GENERATE_SCHEMAS[section],
@@ -1989,6 +2058,154 @@ async function examGenerate(request, env) {
 
   await writeAiCache(env, cacheKey, responseBody);
   return json(responseBody, 200, { "x-ai-cache": "miss" });
+}
+
+// Sprechen Teil 1 trong bài thi: AI tạo thẻ từ, sửa câu hỏi của bạn và trả lời bằng tiếng Đức.
+// kind=question dùng chung cho việc kiểm tra câu hỏi + sinh câu trả lời của AI.
+async function examSpeakingTurn(request, env) {
+  const body = await parseAiRequest(request);
+  if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
+  const kind = cleanText(body?.kind, 30);
+  const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
+
+  if (kind === "cards") {
+    const seed = cleanText(body?.seed, 60);
+    const words = Array.isArray(body?.words)
+      ? body.words.slice(0, 12).map((word) => cleanText(word, 120)).filter(Boolean)
+      : [];
+    const cacheKey = await aiCacheKey("exam-speaking-cards", { level, difficulty, seed, words });
+    const cached = await readAiCache(env, cacheKey);
+    if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
+    if (!(await allowAiRequest(request, env))) {
+      return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
+    }
+
+    const instruction =
+      `Tạo thẻ từ vựng tiếng Đức cho phần Sprechen Teil 1 của bài thi ở trình độ ${level}, ` +
+      `độ khó ${EXAM_DIFFICULTY_LABELS[difficulty]}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
+      `Có đúng 4 thẻ trong askCards để người học đặt câu hỏi bằng tiếng Đức, ` +
+      `và đúng 4 thẻ trong answerCards để AI hỏi người học. ` +
+      "word là từ/ cụm từ tiếng Đức, meaning là nghĩa tiếng Việt ngắn gọn, hint là gợi ý tiếng Việt tối đa 20 từ. " +
+      "Với answerCards, question là câu hỏi tiếng Đức ngắn tự nhiên dùng từ hoặc chủ đề của thẻ, " +
+      "translation là nghĩa tiếng Việt của câu hỏi, expectedAnswer là câu trả lời mẫu ngắn bằng tiếng Đức. " +
+      "Tất cả field tiếng Đức phải là tiếng Đức thuần túy, không lẫn tiếng Việt. " +
+      "Nếu dữ liệu có danh sách từ, hãy ưu tiên các từ đó nhưng vẫn giữ đúng trình độ và độ khó đã chọn. " +
+      "Trả JSON thuần túy đúng schema, không markdown.";
+    const result = await callAi(
+      env,
+      instruction,
+      { level, difficulty, word: "Wortkarte", meaning: words.join(" | ") || "Alltag", note: `seed=${seed}` },
+      undefined,
+      EXAM_SPEAKING_CARDS_SCHEMA,
+      2048
+    );
+    if (result instanceof Response) return result;
+
+    const normalizeCard = (raw, index, withQuestion) => {
+      const word = cleanText(raw?.word, 120);
+      const meaning = cleanText(raw?.meaning, 200);
+      if (!word || !meaning) return null;
+      const card = { id: `karte-${index}`, word, meaning, hint: cleanText(raw?.hint, 200) };
+      if (withQuestion) {
+        card.question = cleanText(raw?.question, 400);
+        card.translation = cleanText(raw?.translation, 400);
+        card.expectedAnswer = cleanText(raw?.expectedAnswer, 400);
+        if (!card.question) return null;
+      }
+      return card;
+    };
+    const askCards = (Array.isArray(result.askCards) ? result.askCards : [])
+      .map((card, index) => normalizeCard(card, index, false))
+      .filter(Boolean)
+      .slice(0, 4);
+    const answerCards = (Array.isArray(result.answerCards) ? result.answerCards : [])
+      .map((card, index) => normalizeCard(card, index, true))
+      .filter(Boolean)
+      .slice(0, 4);
+    if (askCards.length < 3 || answerCards.length < 4) {
+      return json({ error: "AI chưa tạo đủ thẻ từ. Hãy thử lại." }, 502);
+    }
+    const responseBody = { askCards, answerCards };
+    await writeAiCache(env, cacheKey, responseBody);
+    return json(responseBody, 200, { "x-ai-cache": "miss" });
+  }
+
+  if (kind === "question") {
+    const word = cleanText(body?.word, 120);
+    const meaning = cleanText(body?.meaning, 200);
+    const question = cleanText(body?.question, 600);
+    if (!word || !question) {
+      return json({ error: "Thiếu thẻ từ hoặc câu hỏi cần kiểm tra." }, 400);
+    }
+    const cacheKey = await aiCacheKey("exam-speaking-question", {
+      level,
+      difficulty,
+      word,
+      meaning,
+      question,
+    });
+    const cached = await readAiCache(env, cacheKey);
+    if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
+    if (!(await allowAiRequest(request, env))) {
+      return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
+    }
+
+    const instruction =
+      `Người học đã viết một câu hỏi tiếng Đức từ thẻ từ "${word}" (nghĩa: ${meaning}) ` +
+      `trong bài thi Sprechen Teil 1 ở trình độ ${level}, độ khó ${EXAM_DIFFICULTY_LABELS[difficulty]}. ` +
+      `${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
+      "Hãy làm hai việc: kiểm tra câu hỏi đó có đúng ngữ pháp, tự nhiên và dùng đúng từ không; " +
+      "sau đó trả lời chính câu hỏi đó bằng tiếng Đức ngắn gọn, đúng trình độ. " +
+      "correct=true chỉ khi câu hỏi đúng và có thể trả lời được. " +
+      "corrected là câu hỏi đã sửa hay nhất bằng tiếng Đức; nếu đã đúng thì giữ nguyên. " +
+      "answer là câu trả lời tiếng Đức, KHÔNG được chứa tiếng Việt hay giải thích. " +
+      "answerTranslation là nghĩa tiếng Việt của câu trả lời. " +
+      "explanation là tối đa 3 câu tiếng Việt, nhận xét về câu hỏi của bạn và luôn xưng 'bạn'. " +
+      "Trả JSON thuần túy đúng schema, không markdown.";
+    const card = { level, difficulty, word, meaning, note: "exam-speaking-question" };
+    let result = await callAi(
+      env,
+      instruction,
+      card,
+      question,
+      EXAM_SPEAKING_QUESTION_SCHEMA,
+      512
+    );
+    if (result instanceof Response) return result;
+
+    let answer = cleanText(result.answer, 500);
+    if (containsVietnamese(answer)) {
+      const retryInstruction =
+        `${instruction} QUAN TRỌNG: answer phải chỉ là tiếng Đức, tuyệt đối không chứa tiếng Việt.`;
+      const retry = await callAi(
+        env,
+        retryInstruction,
+        card,
+        question,
+        EXAM_SPEAKING_QUESTION_SCHEMA,
+        512
+      );
+      if (!(retry instanceof Response)) {
+        result = retry;
+        answer = cleanText(retry.answer, 500);
+      }
+    }
+    if (containsVietnamese(answer)) answer = "Ja, gern.";
+    if (!answer) answer = "Ja, gern.";
+
+    const responseBody = {
+      correct: result.correct === true,
+      corrected: cleanText(result.corrected, 500) || question,
+      explanation: cleanText(result.explanation, 600) || "AI chưa đưa ra nhận xét về câu hỏi của bạn.",
+      answer,
+      answerTranslation: cleanText(result.answerTranslation, 500),
+    };
+    await writeAiCache(env, cacheKey, responseBody);
+    return json(responseBody, 200, { "x-ai-cache": "miss" });
+  }
+
+  return json({ error: "Yêu cầu Sprechen không hợp lệ." }, 400);
 }
 
 export default {
@@ -2023,6 +2240,7 @@ export default {
       "/api/writing/check": writingCheck,
       "/api/exam/grade": examGrade,
       "/api/exam/generate": examGenerate,
+      "/api/exam/speaking": examSpeakingTurn,
       "/api/schedule/chat": scheduleChat,
     };
     if (aiRoutes[url.pathname]) {

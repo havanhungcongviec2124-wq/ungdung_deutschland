@@ -1,5 +1,5 @@
 import { shuffle } from "./appData";
-import { isB1Level, skillQuestionCount } from "./examLevels";
+import { DEFAULT_EXAM_DIFFICULTY, isB1Level, skillQuestionCount } from "./examLevels";
 import { SPEAKING_TOPICS } from "./speakingTopics";
 import { WRITING_TOPICS } from "./writingTopics";
 import {
@@ -21,6 +21,21 @@ function pick(list, count) {
   return shuffle(list.filter(Boolean)).slice(0, count);
 }
 
+// Đề dự phòng khi người học chưa lưu đề lịch trình nào trong mục "Thống nhất lịch trình".
+function linesToSheet(lines) {
+  return {
+    caption: "",
+    columns: ["Zeit", "Termin"],
+    rows: (Array.isArray(lines) ? lines : []).map((line) => {
+      const text = String(line || "").trim();
+      const separator = text.indexOf(":");
+      return separator > 0
+        ? [text.slice(0, separator).trim(), text.slice(separator + 1).trim()]
+        : [text, ""];
+    }),
+  };
+}
+
 // Chuyển phiếu A/B của mục "Thống nhất lịch trình" sang các dòng hiển thị trong đề nói.
 function sheetLines(sheet) {
   if (!sheet) return [];
@@ -36,9 +51,14 @@ function sheetLines(sheet) {
   return lines.filter(Boolean).slice(0, 24);
 }
 
-function mcq(question, optionCount = 4, keepOrder = false) {
+function mcq(question, optionCount = 4, keepSortedLetters = false) {
   const count = Math.min(5, Math.max(2, Number(optionCount) || 4));
-  const options = (keepOrder ? question.options.slice() : shuffle(question.options.slice())).slice(0, count);
+  // Teil 4 (ghép quảng cáo A–E) phải giữ đúng thứ tự nhãn, không đưa đáp án lên đầu.
+  const options = (
+    keepSortedLetters
+      ? question.options.slice().sort((a, b) => String(a).localeCompare(String(b), "de"))
+      : shuffle(question.options.slice())
+  ).slice(0, count);
   const valid = options.includes(question.answer) ? options : [question.answer, ...options.filter((option) => option !== question.answer)].slice(0, count);
   return {
     id: question.id,
@@ -244,8 +264,13 @@ function planningTask(levelId, index, sources = {}) {
   return {
     id: `${levelId}-plan-${index}`,
     taskType: "planning",
+    speakingMode: "planning-chat",
     prompt: plan.question || plan.situation,
     hints: plan.hints || [],
+    question: plan.question || plan.situation,
+    sheets: plan.sheets
+      ? plan.sheets
+      : { A: linesToSheet(plan.boardA), B: linesToSheet(plan.boardB) },
     boardA: plan.sheets ? sheetLines(plan.sheets.A) : plan.boardA,
     boardB: plan.sheets ? sheetLines(plan.sheets.B) : plan.boardB,
     format: "A/B-Plan",
@@ -258,62 +283,113 @@ function planningTask(levelId, index, sources = {}) {
 
 function speakingTask(item, index, levelId) {
   return {
+    ...item,
     id: `${levelId}-speak-${index + 1}-${item.id || index}`,
     taskType: item.taskType || "speaking",
-    prompt: item.prompt || item.question,
+    prompt: item.prompt || item.question || "",
     hints: item.hints || [],
     label: item.label || `Teil ${index + 1}`,
-    ...(item.boardA ? { boardA: item.boardA, boardB: item.boardB } : {}),
     minWords: item.minWords || 20,
     maxWords: item.maxWords || 60,
-    reference: "",
+    reference: item.reference || "",
     answer: "",
     followUps: [],
     followUpAnswers: {},
   };
 }
 
-function speakingSection(levelId, sources = {}) {
-  let tasks;
-  if (levelId === "A2.1") {
-    const topic = pick(SPEAKING_TOPICS, 1)[0];
-    tasks = [
-      {
-        label: "Teil 1",
-        taskType: "speaking",
-        prompt: topic.question,
-        hints: topic.hints,
-      },
-    ];
-  } else if (levelId === "A2.2") {
-    const topic = pick(SPEAKING_TOPICS, 1)[0];
-    tasks = [
-      { label: "Teil 1", taskType: "speaking", ...INTRO_PROMPTS[levelId] },
-      { label: "Teil 2", taskType: "speaking", prompt: topic.question, hints: topic.hints },
-      planningTask(levelId, 2, sources),
-    ];
-  } else {
-    const topic = pick(SPEAKING_TOPICS, 1)[0];
-    tasks = [
-      { label: "Teil 1", taskType: "speaking", ...INTRO_PROMPTS[levelId] },
-      {
-        label: "Teil 2",
-        taskType: "speaking",
-        prompt: `${topic.question} Begründe deine Antwort und gib ein Beispiel.`,
-        hints: topic.hints,
-      },
-      planningTask(levelId, 2, sources),
-    ];
+// Fallback khi AI chưa tạo được thẻ: vẫn lấy thẻ từ ngẫu nhiên của người học.
+const FALLBACK_VOCAB_CARDS = [
+  { id: "v1", front: "der Bahnhof", back: "nhà ga" },
+  { id: "v2", front: "die Uhrzeit", back: "giờ" },
+  { id: "v3", front: "einkaufen", back: "mua sắm" },
+  { id: "v4", front: "der Geburtstag", back: "sinh nhật" },
+  { id: "v5", front: "das Wetter", back: "thời tiết" },
+  { id: "v6", front: "die Familie", back: "gia đình" },
+  { id: "v7", front: "zum Arzt gehen", back: "đi khám bác sĩ" },
+  { id: "v8", front: "der Deutschkurs", back: "khóa học tiếng Đức" },
+];
+
+function vocabSpeakingTask(levelId, cards = []) {
+  const source = Array.isArray(cards) && cards.length ? cards : FALLBACK_VOCAB_CARDS;
+  const chosenAsk = pick(source, 4);
+  const askCards = chosenAsk
+    .map((card, index) => ({
+      id: `ask-${card.id || index}`,
+      word: String(card.front || card.word || "").trim(),
+      meaning: String(card.back || card.meaning || "").trim(),
+      hint: "",
+    }))
+    .filter((card) => card.word && card.meaning);
+  const remaining = source.filter((card) => !chosenAsk.some((chosen) => chosen.id === card.id));
+  const chosenAnswer = pick(remaining.length >= 4 ? remaining : source, 4);
+  const answerCards = chosenAnswer
+    .map((card, index) => {
+      const word = String(card.front || card.word || "").trim();
+      const meaning = String(card.back || card.meaning || "").trim();
+      if (!word || !meaning) return null;
+      return {
+        id: `answer-${card.id || index}`,
+        word,
+        meaning,
+        question: `Können Sie einen Satz mit „${word}“ bilden?`,
+        translation: "Bạn có thể đặt một câu tiếng Đức với từ này không?",
+        hint: "Trả lời bằng một câu tiếng Đức có dùng từ này.",
+        expectedAnswer: `Ja, zum Beispiel mit „${word}“.`,
+      };
+    })
+    .filter(Boolean);
+  return {
+    id: `${levelId}-speak-vocab`,
+    label: "Teil 1",
+    taskType: "speaking",
+    speakingMode: "vocab",
+    prompt:
+      "Stellen Sie zuerst Fragen mit den Wortkarten. Danach beantworten Sie vier Fragen von Ihrem Gesprächspartner.",
+    hints: [
+      "4 thẻ từ: bạn đặt câu hỏi tiếng Đức, AI trả lời và sửa câu hỏi cho bạn.",
+      "4 thẻ từ: AI hỏi, bạn trả lời bằng tiếng Đức.",
+    ],
+    format: "Wortkarten",
+    minWords: 0,
+    maxWords: 0,
+    cards: { ask: askCards, answer: answerCards },
+  };
+}
+
+function speakingSection(levelId, sources = {}, cards = []) {
+  const topicBank =
+    Array.isArray(sources.speakingBoards) && sources.speakingBoards.length
+      ? sources.speakingBoards
+      : SPEAKING_TOPICS;
+  const topic = pick(topicBank, 1)[0] || SPEAKING_TOPICS[0];
+  const isA1 = levelId === "A1.1" || levelId === "A1.2";
+  const tasks = [vocabSpeakingTask(levelId, cards)];
+
+  if (!isA1) {
+    tasks.push({
+      label: "Teil 2",
+      taskType: "speaking",
+      prompt: topic.question || topic.label || "",
+      hints: topic.hints || [],
+    });
   }
+  if (levelId !== "A1.1" && levelId !== "A1.2" && levelId !== "A2.1") {
+    tasks.push(planningTask(levelId, 2, sources));
+  }
+
+  const parts = tasks.length;
   return {
     id: `speak-${levelId}`,
     type: "speaking",
     title: "Sprechen",
-    badge: levelId === "A2.1" ? "1 TEIL" : "3 TEIL",
+    badge: `${parts} TEIL`,
     description:
-      levelId === "A2.1"
-        ? "Trả lời 1 chủ đề thẻ từ, sau đó AI hỏi thêm 3–4 câu để bạn phản xạ bằng tiếng Đức."
-        : "Gồm Teil 1 giới thiệu, Teil 2 thẻ chủ đề và Teil 3 lên kế hoạch chung theo phiếu A/B. AI chấm giao tiếp, từ vựng, ngữ pháp và hoàn thành nhiệm vụ.",
+      parts === 1
+        ? "Teil 1: AI tạo thẻ từ. Bạn đặt câu hỏi để AI trả lời, AI sửa câu hỏi cho bạn, rồi AI hỏi lại bạn 4 câu."
+        : parts === 2
+          ? "Teil 1 thẻ từ qua lại với AI, Teil 2 là một đề ngẫu nhiên từ mục Luyện nói. AI chấm từng phần bằng tiếng Việt."
+          : "Teil 1 thẻ từ, Teil 2 đề ngẫu nhiên từ Luyện nói, Teil 3 hội thoại chốt lịch trình theo phiếu A/B như mục Thống nhất lịch trình.",
     tasks: tasks.map((task, index) => speakingTask(task, index, levelId)),
   };
 }
@@ -374,14 +450,14 @@ function rewriteSection(levelId) {
   };
 }
 
-export function buildExam(levelId, cards = [], sources = {}) {
+export function buildExam(levelId, cards = [], sources = {}, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   const sections = [grammarSection(levelId)];
   if (levelId === "A1.1") {
-    sections.push(rewriteSection(levelId), cardSection(levelId, cards), speakingSection(levelId, sources));
+    sections.push(rewriteSection(levelId), cardSection(levelId, cards), speakingSection(levelId, sources, cards));
   } else if (levelId === "A1.2") {
     sections.push(
       writingSection(levelId, sources),
-      speakingSection(levelId, sources),
+      speakingSection(levelId, sources, cards),
       rewriteSection(levelId),
       cardSection(levelId, cards)
     );
@@ -390,15 +466,16 @@ export function buildExam(levelId, cards = [], sources = {}) {
       listeningSection(levelId),
       readingSection(levelId),
       writingSection(levelId, sources),
-      speakingSection(levelId, sources)
+      speakingSection(levelId, sources, cards)
     );
   }
-  return { levelId, sections, startedAt: Date.now() };
+  return { levelId, difficulty, sections, startedAt: Date.now() };
 }
 
 // Lấy vài đề mẫu nhỏ gửi cho AI; nội dung vẫn do ngân hàng của từng trình độ quyết định.
 export function examGenerationSamples(exam) {
   const requests = [];
+  const difficulty = exam?.difficulty || DEFAULT_EXAM_DIFFICULTY;
   const mcqSample = (question) => ({
     text: question.text,
     options: question.options,
@@ -407,12 +484,14 @@ export function examGenerationSamples(exam) {
   for (const section of exam?.sections || []) {
     if (section.type === "grammar") {
       requests.push({
+        difficulty,
         section: "grammar",
         count: 25,
         samples: pick(section.questions, 3).map(mcqSample),
       });
     } else if (section.type === "listening") {
       requests.push({
+        difficulty,
         section: "listening",
         count: section.clips.length,
         questionsPerClip: section.questionsPerClip || 3,
@@ -424,6 +503,7 @@ export function examGenerationSamples(exam) {
       });
     } else if (section.type === "reading") {
       requests.push({
+        difficulty,
         section: "reading",
         count: section.texts.length,
         optionCount: section.texts[0]?.questions?.[0]?.options?.length || 4,
@@ -442,9 +522,12 @@ export function examGenerationSamples(exam) {
         })),
       });
     } else if (section.type === "speaking") {
-      const tasks = section.tasks.filter((task) => !task.boardA && task.taskType !== "planning");
+      const tasks = section.tasks.filter(
+        (task) => !task.boardA && task.taskType !== "planning" && !task.speakingMode
+      );
       if (tasks.length) {
         requests.push({
+          difficulty,
           section: "speaking",
           count: tasks.length,
           samples: tasks.map((task) => ({ prompt: task.prompt, hints: task.hints })),
@@ -452,6 +535,7 @@ export function examGenerationSamples(exam) {
       }
     } else if (section.type === "rewrite") {
       requests.push({
+        difficulty,
         section: "rewrite",
         count: section.tasks.length,
         samples: section.tasks.map((task) => ({
@@ -546,7 +630,7 @@ export function applyGeneratedSections(exam, generated = []) {
       const fresh = Array.isArray(data.tasks) ? data.tasks : [];
       let cursor = 0;
       const tasks = section.tasks.map((task) => {
-        if (task.boardA || task.taskType === "planning" || cursor >= fresh.length) return task;
+        if (task.boardA || task.taskType === "planning" || task.speakingMode || cursor >= fresh.length) return task;
         const replacement = fresh[cursor++];
         if (!replacement?.prompt) return task;
         return {
@@ -581,6 +665,41 @@ export function applyGeneratedSections(exam, generated = []) {
 
     return section;
   });
+  return { ...exam, sections };
+}
+
+// Gắn thẻ từ do AI tạo vào Teil 1; nếu AI trả về thiếu thì giữ thẻ dự phòng.
+export function applySpeakingCards(exam, data) {
+  const askCards = Array.isArray(data?.askCards) ? data.askCards : [];
+  const answerCards = Array.isArray(data?.answerCards) ? data.answerCards : [];
+  if (askCards.length < 3 || answerCards.length < 4) return exam;
+  const sections = (exam?.sections || []).map((section) => ({
+    ...section,
+    tasks: (section.tasks || []).map((task) =>
+      task.speakingMode === "vocab"
+        ? {
+            ...task,
+            cards: {
+              ask: askCards.slice(0, 4).map((card, index) => ({
+                id: String(card.id || `ask-${index}`),
+                word: String(card.word || "").trim(),
+                meaning: String(card.meaning || "").trim(),
+                hint: String(card.hint || "").trim(),
+              })),
+              answer: answerCards.slice(0, 4).map((card, index) => ({
+                id: String(card.id || `answer-${index}`),
+                word: String(card.word || "").trim(),
+                meaning: String(card.meaning || "").trim(),
+                question: String(card.question || "").trim(),
+                translation: String(card.translation || "").trim(),
+                hint: String(card.hint || "").trim(),
+                expectedAnswer: String(card.expectedAnswer || "").trim(),
+              })),
+            },
+          }
+        : task
+    ),
+  }));
   return { ...exam, sections };
 }
 
