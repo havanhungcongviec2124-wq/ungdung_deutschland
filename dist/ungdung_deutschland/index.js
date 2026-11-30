@@ -419,6 +419,18 @@ async function readShare(code, env) {
 function cleanText(value, maxLength) {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }
+const MEANINGLESS_FEEDBACK = "Câu bạn nhập không có nghĩa gì cả. Hãy viết câu tiếng Đức có nội dung rõ ràng để AI chấm điểm.";
+function isMeaninglessInput(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return true;
+  const letters = raw.replace(/[\p{P}\p{S}\p{N}\s]/gu, "");
+  if (!letters) return true;
+  const lower = letters.toLocaleLowerCase("de");
+  if (/^(.)\1{2,}$/u.test(lower)) return true;
+  if (new Set(lower).size === 1 && letters.length >= 3) return true;
+  if (letters.length >= 3 && !/[aeiouyäöüáéíóúàèìòùâêôûãõ]/iu.test(lower)) return true;
+  return false;
+}
 function normalizeAiLevel(value) {
   const level = cleanText(value, 10).toUpperCase();
   return AI_LEVELS.has(level) ? level : DEFAULT_AI_LEVEL;
@@ -548,6 +560,7 @@ function toJsonSchema(schema) {
 function buildAiPayload(card, sentence, limits = {}) {
   const payload = {
     level: normalizeAiLevel(card?.level),
+    difficulty: normalizeExamDifficulty(card?.difficulty),
     word: cleanText(card?.word, limits.wordLimit || 200),
     plural: cleanText(card?.plural, 200),
     meaning: cleanText(card?.meaning, 300),
@@ -725,7 +738,9 @@ async function sentencePrompt(request, env) {
   const body = await parseAiRequest(request);
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
   body.level = level;
+  body.difficulty = difficulty;
   const payload = buildAiPayload(body);
   if (!payload.word) return json({ error: "Thiếu từ vựng cần kiểm tra." }, 400);
   const cacheKey = await aiCacheKey("prompt", payload);
@@ -734,7 +749,7 @@ async function sentencePrompt(request, env) {
   if (!await allowAiRequest(request, env)) {
     return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
   }
-  const instruction = `Tạo đúng MỘT câu tiếng Đức ví dụ dùng từ vựng đã cho, phù hợp trình độ ${level}. ${levelGuidance(level)} Dùng đúng từ hoặc dạng chia/mạo từ phù hợp. translation là nghĩa tiếng Việt của cả câu. hint là một gợi ý ngắn bằng tiếng Việt (tối đa 20 từ) về cách dùng từ này.`;
+  const instruction = `Tạo đúng MỘT câu tiếng Đức ví dụ dùng từ vựng đã cho, phù hợp trình độ ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} Dùng đúng từ hoặc dạng chia/mạo từ phù hợp. translation là nghĩa tiếng Việt của cả câu. hint là một gợi ý ngắn bằng tiếng Việt (tối đa 20 từ) về cách dùng từ này.`;
   const result = await callAi(env, instruction, body, void 0, SENTENCE_PROMPT_SCHEMA);
   if (result instanceof Response) return result;
   const sentence = cleanText(result.sentence, 400);
@@ -752,7 +767,9 @@ async function sentenceQuestion(request, env) {
   const body = await parseAiRequest(request);
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
   body.level = level;
+  body.difficulty = difficulty;
   const payload = buildAiPayload(body);
   if (!payload.word) return json({ error: "Thiếu từ vựng cần kiểm tra." }, 400);
   const cacheKey = await aiCacheKey("question", payload);
@@ -761,7 +778,7 @@ async function sentenceQuestion(request, env) {
   if (!await allowAiRequest(request, env)) {
     return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
   }
-  const instruction = `Tạo đúng MỘT câu hỏi tiếng Đức ngắn, tự nhiên để người học trả lời bằng tiếng Đức, dùng từ vựng đã cho hoặc chủ đề liên quan trực tiếp, phù hợp trình độ ${level}. ${levelGuidance(level)} Câu hỏi phải có một câu trả lời tự nhiên, gọn bằng tiếng Đức. Nếu từ đã cho là từ hỏi (wer/was/wo/wann/warum/wie...), đừng bắt câu trả lời lặp lại chính từ hỏi đó. translation là nghĩa tiếng Việt của câu hỏi. hint là gợi ý ngắn bằng tiếng Việt (tối đa 20 từ) về cách trả lời. expectedAnswer là một câu trả lời mẫu ngắn, đúng ngữ pháp bằng tiếng Đức.`;
+  const instruction = `Tạo đúng MỘT câu hỏi tiếng Đức ngắn, tự nhiên để người học trả lời bằng tiếng Đức, dùng từ vựng đã cho hoặc chủ đề liên quan trực tiếp, phù hợp trình độ ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} Câu hỏi phải có một câu trả lời tự nhiên, gọn bằng tiếng Đức. Nếu từ đã cho là từ hỏi (wer/was/wo/wann/warum/wie...), đừng bắt câu trả lời lặp lại chính từ hỏi đó. translation là nghĩa tiếng Việt của câu hỏi. hint là gợi ý ngắn bằng tiếng Việt (tối đa 20 từ) về cách trả lời. expectedAnswer là một câu trả lời mẫu ngắn, đúng ngữ pháp bằng tiếng Đức.`;
   const result = await callAi(env, instruction, body, void 0, SENTENCE_QUESTION_SCHEMA);
   if (result instanceof Response) return result;
   const question = cleanText(result.question, 400);
@@ -783,12 +800,21 @@ async function sentenceCheck(request, env) {
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   const sentence = cleanText(body?.sentence, 600);
   if (!sentence) return json({ error: "Hãy viết câu cần kiểm tra." }, 400);
+  if (isMeaninglessInput(sentence)) {
+    return json(
+      { correct: false, usesWord: false, corrected: "", explanation: MEANINGLESS_FEEDBACK },
+      200,
+      { "x-ai-cache": "bypass" }
+    );
+  }
   const isQuestion = body?.kind === "question";
   const question = cleanText(body?.question, 600);
   if (isQuestion && !question) return json({ error: "Thiếu câu hỏi cần kiểm tra." }, 400);
   const expectedAnswer = cleanText(body?.expectedAnswer, 400);
   const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
   body.level = level;
+  body.difficulty = difficulty;
   const payload = buildAiPayload(body, sentence);
   if (!payload.word) return json({ error: "Thiếu từ vựng cần kiểm tra." }, 400);
   if (isQuestion) {
@@ -801,12 +827,13 @@ async function sentenceCheck(request, env) {
   if (!await allowAiRequest(request, env)) {
     return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
   }
-  const instruction = isQuestion ? `Chấm câu trả lời tiếng Đức của bạn cho câu hỏi đã cho, ở trình độ ${level}. ${levelGuidance(level)} Kiểm tra: câu trả lời có đúng ý câu hỏi, có tự nhiên, chia động từ/mạo từ/trật tự từ/chính tả đúng không. Nếu câu hỏi dùng từ hỏi (wer/was/wo/wann/warum/wie...), KHÔNG bắt câu trả lời lặp lại chính từ hỏi; chỉ cần nội dung đáp án đúng ý. QUY TẮC BẮT BUỘC: Hãy đánh giá NGỮ NGHĨA và ngữ pháp, KHÔNG so sánh với một mẫu câu cố định. Mọi cách nói tự nhiên truyền cùng một thông tin đều phải được tính LÀ ĐÚNG. Ví dụ với 'Wer bist du?' thì 'Ich bin Anna.' đúng; với 'Wer ist das?' thì 'Das ist Anna.' đúng; với 'Wer ist dein bester Freund?' thì 'Bách ist mein bester Freund.' cũng PHẢI là correct=true, dù mẫu có thể là 'Das ist Bách.'. TUYỆT ĐỐI KHÔNG chấm sai chỉ vì câu của bạn khác cấu trúc hoặc dài hơn đáp án mẫu. Chỉ bắt lỗi trong trình độ đã chọn; không trừ điểm vì câu chưa dùng cấu trúc cao hơn. usesWord là true nếu câu trả lời dùng từ của thẻ hoặc dạng biến đổi rõ ràng; với từ hỏi thì true khi nội dung đáp án liên quan đúng tới từ hỏi. correct chỉ là true khi câu trả lời đúng ý câu hỏi, tự nhiên, đúng ngữ pháp và đúng trình độ. KHÔNG chấm sai chỉ vì khoảng trắng thừa trước dấu câu (., ,, !, ?, :, ;) hoặc dấu cách kiểu không gãy; trong tiếng Đức không viết dấu cách trước các dấu này nhưng đó chỉ là lỗi định dạng nhỏ, vẫn tính đúng và chỉ gợi ý bỏ dấu cách thừa. corrected là câu trả lời mẫu hay nhất bằng tiếng Đức; nếu đã đúng thì giữ nguyên. explanation là tối đa 3 câu tiếng Việt, nêu lỗi và cách sửa; nếu đúng thì khen ngắn; luôn gọi người viết là 'bạn', không dùng 'học sinh'.` : `Chấm câu tiếng Đức của bạn ở trình độ ${level}. ${levelGuidance(level)} Kiểm tra: dùng đúng từ/nghĩa, chia động từ, mạo từ và cách, trật tự từ, chính tả. Chỉ bắt lỗi những gì nằm trong trình độ đã chọn; không trừ điểm vì câu chưa dùng cấu trúc cao hơn. usesWord là true nếu câu có từ đã cho hoặc dạng biến đổi rõ ràng của nó. correct chỉ là true khi câu đúng ngữ pháp, tự nhiên, đúng trình độ VÀ dùng đúng từ. KHÔNG chấm sai chỉ vì khoảng trắng thừa trước dấu câu (., ,, !, ?, :, ;) hoặc dấu cách kiểu không gãy; trong tiếng Đức không viết dấu cách trước các dấu này nhưng đó chỉ là lỗi định dạng nhỏ, vẫn tính đúng và chỉ gợi ý bỏ dấu cách thừa. corrected là câu tiếng Đức đã sửa hay nhất; nếu câu đã đúng thì giữ nguyên. explanation là tối đa 3 câu tiếng Việt, nêu lỗi và cách sửa; nếu đúng thì khen ngắn; luôn gọi người viết là 'bạn', không dùng 'học sinh'.`;
-  const result = await callAi(env, instruction, body, sentence, SENTENCE_CHECK_SCHEMA);
+  const instruction = isQuestion ? `Chấm câu trả lời tiếng Đức của bạn cho câu hỏi đã cho, ở trình độ ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} Kiểm tra: câu trả lời có đúng ý câu hỏi, có tự nhiên, chia động từ/mạo từ/trật tự từ/chính tả đúng không. Nếu câu hỏi dùng từ hỏi (wer/was/wo/wann/warum/wie...), KHÔNG bắt câu trả lời lặp lại chính từ hỏi; chỉ cần nội dung đáp án đúng ý. QUY TẮC BẮT BUỘC: Hãy đánh giá NGỮ NGHĨA và ngữ pháp, KHÔNG so sánh với một mẫu câu cố định. Mọi cách nói tự nhiên truyền cùng một thông tin đều phải được tính LÀ ĐÚNG. Ví dụ với 'Wer bist du?' thì 'Ich bin Anna.' đúng; với 'Wer ist das?' thì 'Das ist Anna.' đúng; với 'Wer ist dein bester Freund?' thì 'Bách ist mein bester Freund.' cũng PHẢI là correct=true, dù mẫu có thể là 'Das ist Bách.'. TUYỆT ĐỐI KHÔNG chấm sai chỉ vì câu của bạn khác cấu trúc hoặc dài hơn đáp án mẫu. Chỉ bắt lỗi trong trình độ đã chọn; không trừ điểm vì câu chưa dùng cấu trúc cao hơn. usesWord là true nếu câu trả lời dùng từ của thẻ hoặc dạng biến đổi rõ ràng; với từ hỏi thì true khi nội dung đáp án liên quan đúng tới từ hỏi. correct chỉ là true khi câu trả lời đúng ý câu hỏi, tự nhiên, đúng ngữ pháp và đúng trình độ. KHÔNG chấm sai chỉ vì khoảng trắng thừa trước dấu câu (., ,, !, ?, :, ;) hoặc dấu cách kiểu không gãy; trong tiếng Đức không viết dấu cách trước các dấu này nhưng đó chỉ là lỗi định dạng nhỏ, vẫn tính đúng và chỉ gợi ý bỏ dấu cách thừa. corrected là câu trả lời mẫu hay nhất bằng tiếng Đức; nếu đã đúng thì giữ nguyên. explanation là tối đa 3 câu tiếng Việt, nêu lỗi và cách sửa; nếu đúng thì khen ngắn; luôn gọi người viết là 'bạn', không dùng 'học sinh'.` : `Chấm câu tiếng Đức của bạn ở trình độ ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} Kiểm tra: dùng đúng từ/nghĩa, chia động từ, mạo từ và cách, trật tự từ, chính tả. Chỉ bắt lỗi những gì nằm trong trình độ đã chọn; không trừ điểm vì câu chưa dùng cấu trúc cao hơn. usesWord là true nếu câu có từ đã cho hoặc dạng biến đổi rõ ràng của nó. correct chỉ là true khi câu đúng ngữ pháp, tự nhiên, đúng trình độ VÀ dùng đúng từ. KHÔNG chấm sai chỉ vì khoảng trắng thừa trước dấu câu (., ,, !, ?, :, ;) hoặc dấu cách kiểu không gãy; trong tiếng Đức không viết dấu cách trước các dấu này nhưng đó chỉ là lỗi định dạng nhỏ, vẫn tính đúng và chỉ gợi ý bỏ dấu cách thừa. corrected là câu tiếng Đức đã sửa hay nhất; nếu câu đã đúng thì giữ nguyên. explanation là tối đa 3 câu tiếng Việt, nêu lỗi và cách sửa; nếu đúng thì khen ngắn; luôn gọi người viết là 'bạn', không dùng 'học sinh'.`;
+  const guardInstruction = instruction + " Nếu câu của bạn chỉ là dấu câu, ký tự lặp lại hoặc chuỗi không có nghĩa, hãy trả correct=false, corrected để trống và explanation báo rõ câu đó không có nghĩa; TUYỆT ĐỐI không lặp lại chuỗi vô nghĩa như câu đã sửa đúng.";
+  const result = await callAi(env, guardInstruction, body, sentence, SENTENCE_CHECK_SCHEMA);
   if (result instanceof Response) return result;
   const usesWord = result.usesWord !== false;
   let correct = result.correct === true && (isQuestion || usesWord);
-  let corrected = cleanText(result.corrected, 400) || sentence;
+  let corrected = cleanText(result.corrected, 400) || (result.correct === true ? sentence : "");
   let explanation = cleanText(result.explanation, 600) || "AI chưa đưa ra nhận xét.";
   const normalizedAnswer = normalizeGermanSpacing(sentence);
   const normalizedCorrected = normalizeGermanSpacing(corrected);
@@ -1112,6 +1139,7 @@ async function speakingStart(request, env) {
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   const answer = cleanText(body?.answer, 600);
   if (!answer) return json({ error: "Hãy viết câu trả lời tiếng Đức." }, 400);
+  if (isMeaninglessInput(answer)) return json({ error: MEANINGLESS_FEEDBACK }, 400);
   if (!cleanText(body?.question, 600)) {
     return json({ error: "Thiếu đề tài cần luyện nói." }, 400);
   }
@@ -1132,7 +1160,7 @@ async function speakingStart(request, env) {
   if (result instanceof Response) return result;
   const responseBody = {
     correct: result.correct === true,
-    corrected: cleanText(result.corrected, 400) || answer,
+    corrected: cleanText(result.corrected, 400) || (result.correct === true ? answer : ""),
     explanation: cleanText(result.explanation, 600) || "AI chưa đưa ra nhận xét.",
     followUps: normalizeFollowUps(result.followUps)
   };
@@ -1144,6 +1172,13 @@ async function speakingCheck(request, env) {
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   const answer = cleanText(body?.answer, 600);
   if (!answer) return json({ error: "Hãy viết câu trả lời tiếng Đức." }, 400);
+  if (isMeaninglessInput(answer)) {
+    return json(
+      { correct: false, corrected: "", explanation: MEANINGLESS_FEEDBACK, usesWord: true },
+      200,
+      { "x-ai-cache": "bypass" }
+    );
+  }
   if (!cleanText(body?.question, 600)) {
     return json({ error: "Thiếu câu hỏi cần chấm." }, 400);
   }
@@ -1162,7 +1197,7 @@ async function speakingCheck(request, env) {
   if (result instanceof Response) return result;
   const responseBody = {
     correct: result.correct === true,
-    corrected: cleanText(result.corrected, 400) || answer,
+    corrected: cleanText(result.corrected, 400) || (result.correct === true ? answer : ""),
     explanation: cleanText(result.explanation, 600) || "AI chưa đưa ra nhận xét."
   };
   await writeAiCache(env, cacheKey, responseBody);
@@ -1185,14 +1220,15 @@ function writingPayload(body, answer) {
   const maxWords = Number(body?.maxWords) || (format === "SMS" ? 30 : 40);
   const hints = Array.isArray(body?.hints) ? body.hints.slice(0, 6).map((item) => cleanText(item, 220)).filter(Boolean) : [];
   return {
-    level: WRITING_LEVEL,
+    level: body?.examMode === true ? normalizeAiLevel(body.level) : WRITING_LEVEL,
     word: cleanText(body?.question, 700),
     note: `Dạng bài: ${format}. Độ dài gợi ý của đề: ${minWords}-${maxWords} từ; tối thiểu để đạt yêu cầu là ${WRITING_MIN_ACCEPTED_WORDS} từ, viết dài hơn ${maxWords} từ vẫn được chấp nhận, KHÔNG bắt rút gọn. ${hints.length} ý cần viết: ${hints.join(" | ")}. Bài bạn viết: ${writingWordCount(answer)} từ.`,
     sentence: cleanText(answer, 2400)
   };
 }
-function writingGradingInstruction() {
-  return `Chấm bài viết tiếng Đức theo Goethe-Zertifikat A2 Schreiben, trình độ cố định ${WRITING_LEVEL}. ${levelGuidance(WRITING_LEVEL)} Dữ liệu gửi kèm gồm đề bài ở word, dạng bài/số từ/3 ý cần viết ở note và bài của bạn ở sentence. Về độ dài: CHỈ báo lỗi độ dài khi bài dưới ${WRITING_MIN_ACCEPTED_WORDS} từ. Từ 15 từ trở lên là đạt, kể cả 20-30, 30-40 hay dài hơn nữa; KHÔNG khuyên giảm số từ, KHÔNG trừ điểm hay đánh correct=false chỉ vì bài dài hơn khoảng gợi ý. Kiểm tra LẦN LƯỢT 3 ý trong note, bài có đạt tối thiểu 15 từ hay không, ngữ pháp, chính tả, trật tự từ và đúng định dạng SMS/E-Mail/Brief. points là đúng 3 giá trị boolean theo thứ tự 3 ý: true nếu bạn viết đúng ý, false nếu thiếu hoặc hiểu sai. correct là true chỉ khi đủ 3 ý, đúng dạng bài và có ít nhất ${WRITING_MIN_ACCEPTED_WORDS} từ; lỗi nhỏ không làm hiểu sai thì vẫn chấp nhận. score là điểm số nguyên 0-10. corrected là bài mẫu đã sửa bằng tiếng Đức, giữ nguyên ý của bạn, không viết quá dài. explanation tối đa 4 câu tiếng Việt, chỉ nêu rõ từng ý đạt/chưa và LUÔN gọi người viết là 'bạn', không dùng 'học sinh'. Nếu bài dưới ${WRITING_MIN_ACCEPTED_WORDS} từ thì thêm một câu báo lỗi độ dài kèm số từ hiện tại. Nếu bài từ ${WRITING_MIN_ACCEPTED_WORDS} từ trở lên thì TUYỆT ĐỐI KHÔNG nhắc đến số từ hay độ dài, kể cả câu "Số từ hiện tại là ... từ", vì độ dài đã đạt; không viết câu nào về độ dài trong trường hợp này. Không trừ điểm vì dấu cách thừa trước dấu câu .,!?;: và chấp nhận câu đúng ý nhưng khác cách diễn đạt với mẫu. Trả đúng schema JSON, không markdown, không thêm câu nào ngoài JSON.`;
+function writingGradingInstruction(level = WRITING_LEVEL) {
+  const activeLevel = normalizeAiLevel(level);
+  return `Chấm bài viết tiếng Đức theo Goethe-Zertifikat Schreiben, trình độ ${activeLevel}. ${levelGuidance(activeLevel)} Dữ liệu gửi kèm gồm đề bài ở word, dạng bài/số từ/3 ý cần viết ở note và bài của bạn ở sentence. Về độ dài: CHỈ báo lỗi độ dài khi bài dưới ${WRITING_MIN_ACCEPTED_WORDS} từ. Từ 15 từ trở lên là đạt, kể cả 20-30, 30-40 hay dài hơn nữa; KHÔNG khuyên giảm số từ, KHÔNG trừ điểm hay đánh correct=false chỉ vì bài dài hơn khoảng gợi ý. Kiểm tra LẦN LƯỢT 3 ý trong note, bài có đạt tối thiểu 15 từ hay không, ngữ pháp, chính tả, trật tự từ và đúng định dạng SMS/E-Mail/Brief. points là đúng 3 giá trị boolean theo thứ tự 3 ý: true nếu bạn viết đúng ý, false nếu thiếu hoặc hiểu sai. correct là true chỉ khi đủ 3 ý, đúng dạng bài và có ít nhất ${WRITING_MIN_ACCEPTED_WORDS} từ; lỗi nhỏ không làm hiểu sai thì vẫn chấp nhận. score là điểm số nguyên 0-10. corrected là bài mẫu đã sửa bằng tiếng Đức, giữ nguyên ý của bạn, không viết quá dài. explanation tối đa 4 câu tiếng Việt, chỉ nêu rõ từng ý đạt/chưa và LUÔN gọi người viết là 'bạn', không dùng 'học sinh'. Nếu bài dưới ${WRITING_MIN_ACCEPTED_WORDS} từ thì thêm một câu báo lỗi độ dài kèm số từ hiện tại. Nếu bài từ ${WRITING_MIN_ACCEPTED_WORDS} từ trở lên thì TUYỆT ĐỐI KHÔNG nhắc đến số từ hay độ dài, kể cả câu "Số từ hiện tại là ... từ", vì độ dài đã đạt; không viết câu nào về độ dài trong trường hợp này. Không trừ điểm vì dấu cách thừa trước dấu câu .,!?;: và chấp nhận câu đúng ý nhưng khác cách diễn đạt với mẫu. Trả đúng schema JSON, không markdown, không thêm câu nào ngoài JSON.`;
 }
 async function generateWritingTopic(request, env) {
   const body = await parseAiRequest(request);
@@ -1258,6 +1294,13 @@ async function writingCheck(request, env) {
   if (!cleanText(body?.question, 700)) {
     return json({ error: "Thiếu đề bài viết cần chấm." }, 400);
   }
+  if (isMeaninglessInput(answer)) {
+    return json(
+      { correct: false, corrected: "", explanation: MEANINGLESS_FEEDBACK, score: 0, points: [false, false, false] },
+      200,
+      { "x-ai-cache": "bypass" }
+    );
+  }
   const payload = writingPayload(body, answer);
   body.level = payload.level;
   body.word = payload.word;
@@ -1270,7 +1313,7 @@ async function writingCheck(request, env) {
   }
   const result = await callAi(
     env,
-    writingGradingInstruction(),
+    writingGradingInstruction(payload.level),
     body,
     answer,
     WRITING_CHECK_SCHEMA,
@@ -1283,7 +1326,7 @@ async function writingCheck(request, env) {
   const score = Number(result.score);
   const responseBody = {
     correct: result.correct === true,
-    corrected: cleanText(result.corrected, 1600) || answer,
+    corrected: cleanText(result.corrected, 1600) || (result.correct === true ? answer : ""),
     explanation: cleanText(result.explanation, 900) || "AI chưa đưa ra nhận xét.",
     score: Number.isFinite(score) ? Math.min(10, Math.max(0, Math.round(score))) : 0,
     points
@@ -1302,6 +1345,7 @@ async function examGrade(request, env) {
   const rawItems = Array.isArray(body?.items) ? body.items.slice(0, 4) : [];
   if (!rawItems.length) return json({ error: "Thiếu bài cần chấm." }, 400);
   const items = [];
+  const meaninglessIds = /* @__PURE__ */ new Set();
   for (const raw of rawItems) {
     const prompt = cleanText(raw?.prompt, 700);
     const answer = cleanText(raw?.answer, 1800);
@@ -1310,8 +1354,10 @@ async function examGrade(request, env) {
     }
     const maxScore = Math.min(25, Math.max(1, Math.round(Number(raw?.maxScore) || 25)));
     const hints = Array.isArray(raw?.hints) ? raw.hints.slice(0, 6).map((item) => cleanText(item, 220)).filter(Boolean) : [];
+    const id = cleanText(raw?.id, 80);
+    if (isMeaninglessInput(answer)) meaninglessIds.add(id);
     items.push({
-      id: cleanText(raw?.id, 80),
+      id,
       taskType: cleanText(raw?.taskType, 30) || "speaking",
       prompt,
       hints,
@@ -1327,9 +1373,10 @@ async function examGrade(request, env) {
   if (!await allowAiRequest(request, env)) {
     return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
   }
+  const gradeInstruction = examGradeInstruction(level, difficulty) + " Nếu câu trả lời của một item chỉ là dấu câu, ký tự lặp lại hoặc chuỗi không có nghĩa, hãy cho score=0, correct=false, corrected để trống và explanation báo rằng câu bạn nhập không có nghĩa; TUYỆT ĐỐI không lặp lại chuỗi vô nghĩa như câu đã sửa đúng.";
   const result = await callAi(
     env,
-    examGradeInstruction(level, difficulty),
+    gradeInstruction,
     { level, difficulty, word: "Chấm bài thi thử", note: JSON.stringify(items) },
     "",
     EXAM_GRADE_SCHEMA,
@@ -1345,16 +1392,17 @@ async function examGrade(request, env) {
       const errors = Array.isArray(grade.errors) ? grade.errors.slice(0, 6).map((error) => cleanText(error, 300)).filter(Boolean) : [];
       const tips = Array.isArray(grade.tips) ? grade.tips.slice(0, 3).map((tip) => cleanText(tip, 300)).filter(Boolean) : [];
       const points = Array.isArray(grade.points) ? grade.points.slice(0, item.hints.length).map((point) => point === true) : [];
+      const meaningless = meaninglessIds.has(item.id);
       return {
         id: item.id,
-        score: Number.isFinite(score) ? Math.min(item.maxScore, Math.max(0, Math.round(score))) : 0,
-        correct: grade.correct === true,
+        score: meaningless ? 0 : Number.isFinite(score) ? Math.min(item.maxScore, Math.max(0, Math.round(score))) : 0,
+        correct: !meaningless && grade.correct === true,
         reference: cleanText(grade.reference, 600) || item.reference,
-        errors,
-        explanation: cleanText(grade.explanation, 900) || "AI chưa đưa ra nhận xét.",
-        corrected: cleanText(grade.corrected, 1600) || item.answer,
-        tips,
-        points
+        errors: meaningless ? ["Câu trả lời không có nghĩa"] : errors,
+        explanation: meaningless ? MEANINGLESS_FEEDBACK : cleanText(grade.explanation, 900) || "AI chưa đưa ra nhận xét.",
+        corrected: meaningless ? "" : cleanText(grade.corrected, 1600) || (grade.correct === true ? item.answer : ""),
+        tips: meaningless ? [] : tips,
+        points: meaningless ? item.hints.map(() => false) : points
       };
     })
   };
@@ -1573,6 +1621,19 @@ async function examSpeakingTurn(request, env) {
     if (!word || !question) {
       return json({ error: "Thiếu thẻ từ hoặc câu hỏi cần kiểm tra." }, 400);
     }
+    if (isMeaninglessInput(question)) {
+      return json(
+        {
+          correct: false,
+          corrected: "",
+          explanation: MEANINGLESS_FEEDBACK,
+          answer: "",
+          answerTranslation: ""
+        },
+        200,
+        { "x-ai-cache": "bypass" }
+      );
+    }
     const cacheKey = await aiCacheKey("exam-speaking-question", {
       level,
       difficulty,
@@ -1587,9 +1648,10 @@ async function examSpeakingTurn(request, env) {
     }
     const instruction = `Người học đã viết một câu hỏi tiếng Đức từ thẻ từ "${word}" (nghĩa: ${meaning}) trong bài thi Sprechen Teil 1 ở trình độ ${level}, độ khó ${EXAM_DIFFICULTY_LABELS[difficulty]}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} Hãy làm hai việc: kiểm tra câu hỏi đó có đúng ngữ pháp, tự nhiên và dùng đúng từ không; sau đó trả lời chính câu hỏi đó bằng tiếng Đức ngắn gọn, đúng trình độ. correct=true chỉ khi câu hỏi đúng và có thể trả lời được. corrected là câu hỏi đã sửa hay nhất bằng tiếng Đức; nếu đã đúng thì giữ nguyên. answer là câu trả lời tiếng Đức, KHÔNG được chứa tiếng Việt hay giải thích. answerTranslation là nghĩa tiếng Việt của câu trả lời. explanation là tối đa 3 câu tiếng Việt, nhận xét về câu hỏi của bạn và luôn xưng 'bạn'. Trả JSON thuần túy đúng schema, không markdown.`;
     const card = { level, difficulty, word, meaning, note: "exam-speaking-question" };
+    const guardedInstruction = instruction + " Nếu câu hỏi bạn viết chỉ là dấu câu, ký tự lặp lại hoặc chuỗi không có nghĩa, trả correct=false, corrected để trống, answer để trống và explanation báo rằng câu bạn nhập không có nghĩa; TUYỆT ĐỐI không lặp lại chuỗi vô nghĩa như câu đã sửa đúng.";
     let result = await callAi(
       env,
-      instruction,
+      guardedInstruction,
       card,
       question,
       EXAM_SPEAKING_QUESTION_SCHEMA,
@@ -1598,7 +1660,7 @@ async function examSpeakingTurn(request, env) {
     if (result instanceof Response) return result;
     let answer = cleanText(result.answer, 500);
     if (containsVietnamese(answer)) {
-      const retryInstruction = `${instruction} QUAN TRỌNG: answer phải chỉ là tiếng Đức, tuyệt đối không chứa tiếng Việt.`;
+      const retryInstruction = `${guardedInstruction} QUAN TRỌNG: answer phải chỉ là tiếng Đức, tuyệt đối không chứa tiếng Việt.`;
       const retry = await callAi(
         env,
         retryInstruction,
@@ -1616,7 +1678,7 @@ async function examSpeakingTurn(request, env) {
     if (!answer) answer = "Ja, gern.";
     const responseBody = {
       correct: result.correct === true,
-      corrected: cleanText(result.corrected, 500) || question,
+      corrected: cleanText(result.corrected, 500) || (result.correct === true ? question : ""),
       explanation: cleanText(result.explanation, 600) || "AI chưa đưa ra nhận xét về câu hỏi của bạn.",
       answer,
       answerTranslation: cleanText(result.answerTranslation, 500)

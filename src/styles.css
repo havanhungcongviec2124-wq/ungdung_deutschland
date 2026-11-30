@@ -3103,3 +3103,139 @@ button { cursor: pointer; }
 @media (max-width: 900px) {
   .exam-vocab-grid { grid-template-columns: 1fr; }
 }
+
+/* ============================================================
+   GUIDED FLASHCARD TEST (chọn thẻ → 5 phần kiểm tra)
+   ============================================================ */
+.study-mode-option.guided {
+  border-color: #b2c7ff;
+  background: #f6f9ff;
+}
+.study-mode-option.guided strong { color: #2d57f1; }
+
+.card-test-setup { display: grid; gap: 14px; }
+.card-test-setup > .muted { margin: 0; font-size: 13px; line-height: 1.6; color: #6b7590; }
+.card-test-resume {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 11px 13px; border: 1px solid #b9e7d8; border-radius: 10px;
+  background: #f2fbf7; color: #0e8f72; cursor: pointer; text-align: left;
+}
+.card-test-resume span { flex: 1; font-size: 13px; font-weight: 700; }
+.card-test-resume:hover { background: #e8f8f1; }
+
+.card-test-count-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.card-test-count-grid .study-limit-control input { width: 100%; }
+.card-test-pick-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-test-pick-head strong { font-size: 13px; color: #35405c; }
+.card-test-card-list {
+  display: grid; gap: 7px; max-height: 210px; overflow-y: auto;
+  padding: 4px 5px 4px 2px; border: 1px solid #e9edf5; border-radius: 12px; background: #fafcff;
+}
+.card-test-pick {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: center; gap: 10px; padding: 9px 11px; border: 1px solid #e9edf5;
+  border-radius: 9px; background: #fff; cursor: pointer;
+}
+.card-test-pick:hover { border-color: #b2c7ff; }
+.card-test-pick.active { border-color: #2d57f1; background: #f5f8ff; box-shadow: 0 0 0 2px #2d57f112; }
+.card-test-pick input { accent-color: #2d57f1; }
+.card-test-pick-word { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.card-test-pick-word strong { font-size: 16px; color: #242d43; overflow-wrap: anywhere; }
+.card-test-pick-word small { font-size: 16px; color: #8b94a8; }
+.card-test-pick-meaning { font-size: 12px; color: #5f6a80; overflow-wrap: anywhere; }
+
+.card-test-config-title { font-size: 13px; font-weight: 800; color: #35405c; margin-top: 2px; }
+.card-test-level-list { max-height: 190px; }
+.card-test-difficulty-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.card-test-difficulty {
+  display: grid; gap: 4px; padding: 10px 11px; text-align: left;
+  border: 1px solid #e4e9f4; border-radius: 10px; background: #fff; cursor: pointer;
+}
+.card-test-difficulty:hover { border-color: #9db1ff; }
+.card-test-difficulty.active { border-color: #2d57f1; background: #f6f9ff; box-shadow: 0 0 0 2px #2d57f112; }
+.card-test-difficulty strong { font-size: 13px; color: #28314a; }
+.card-test-difficulty small { font-size: 10px; line-height: 1.45; color: #8b94a8; }
+.card-test-setup-note { margin: 0; font-size: 12px; line-height: 1.6; color: #5f6a80; }
+.card-test-setup-note strong { color: #2d57f1; }
+.card-test-setup-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+.card-test-screen { display: flex; flex-direction: column; gap: 14px; }
+.card-test-german { font-size: 18px !important; line-height: 1.5; color: #20273a; }
+.card-test-stage-nav {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  background: #fff; border: 1px solid #e3e8f3; border-radius: 14px; padding: 8px;
+}
+.card-test-stage-nav button {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border: 1px solid transparent; border-radius: 9px;
+  background: transparent; color: #5a6479; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.card-test-stage-nav button span {
+  display: grid; place-items: center; width: 21px; height: 21px; border-radius: 7px;
+  background: #eef2f7; color: #6b7590; font-size: 11px;
+}
+.card-test-stage-nav button:hover { background: #f5f8ff; }
+.card-test-stage-nav button.active { border-color: #b2c7ff; background: #eef4ff; color: #2d57f1; }
+.card-test-stage-nav button.active span { background: #2d57f1; color: #fff; }
+.card-test-prompt { margin-bottom: 4px; }
+.card-test-answered { font-size: 12px; color: #6b7590; margin: 8px 0 0; }
+.card-test-mini-nav {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-top: 12px; border-top: 1px solid #edf0f7;
+}
+.card-test-mini-nav span { font-size: 13px; font-weight: 700; color: #6b7590; }
+
+.card-test-sentence-list { display: grid; gap: 14px; }
+.card-test-sentence-card {
+  display: grid; gap: 10px; padding: 16px;
+  border: 1px solid #e3e8f3; border-radius: 16px; background: #fbfcff;
+}
+.card-test-card-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.card-test-card-title span { font-size: 13px; color: #6b7590; }
+.card-test-sentence-field { display: grid; gap: 8px; }
+.card-test-sentence-row { display: flex; align-items: center; gap: 7px; }
+.card-test-sentence-row input {
+  flex: 1; min-width: 0; padding: 11px 12px; border: 1.5px solid #dfe5f1; border-radius: 10px;
+  font-size: 16px; line-height: 1.5; color: #20273a; background: #fff; font-family: inherit;
+}
+.card-test-sentence-row input:focus { outline: none; border-color: #2d57f1; box-shadow: 0 0 0 3px #2d57f11a; }
+.card-test-plus, .card-test-remove {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border: 1px solid #d8e2ff; border-radius: 9px; background: #eef4ff; color: #2d57f1; cursor: pointer;
+}
+.card-test-plus:hover { background: #dde9ff; }
+.card-test-remove { border-color: #ffd3da; background: #fff2f4; color: #c43f53; }
+.card-test-remove:hover { background: #ffe7ec; }
+.card-test-tips { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+.card-test-tips li { font-size: 13px; color: #46506a; }
+.card-test-grade-button { align-self: flex-start; }
+
+.card-test-qa-card {
+  display: grid; gap: 11px; padding: 20px;
+  border: 1px solid #e3e8f3; border-radius: 18px; background: #fbfcff;
+}
+.card-test-qa-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-test-question { display: block; }
+.card-test-translation { margin: 0; font-size: 14px; color: #46506a; }
+.card-test-hint { margin: 0; font-size: 16px; color: #2d57f1; }
+.card-test-context { margin: 0; font-size: 16px; color: #8b94a8; }
+.card-test-qa-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.card-test-answer-good { font-size: 13px; font-weight: 800; color: #0e8f72; }
+.card-test-answer-weak { font-size: 13px; font-weight: 800; color: #c43f53; }
+
+.card-test-result-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.card-test-result-grid .exam-grammar-bar { margin-top: 4px; }
+
+@media (max-width: 1150px) {
+  .card-test-result-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .card-test-count-grid { grid-template-columns: 1fr; }
+  .card-test-pick { grid-template-columns: auto minmax(0, 1fr); }
+  .card-test-pick-meaning { grid-column: 2; }
+  .card-test-difficulty-grid { grid-template-columns: 1fr; }
+  .card-test-stage-nav { gap: 4px; }
+  .card-test-stage-nav button { padding: 7px 8px; font-size: 12px; }
+  .card-test-result-grid { grid-template-columns: 1fr; }
+  .card-test-sentence-row input { font-size: 16px; }
+}

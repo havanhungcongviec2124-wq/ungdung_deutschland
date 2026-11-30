@@ -1,3 +1,4 @@
+import CardTestPage from "./CardTestPage";
 import { CardsPage, FolderOverviewPage } from "./CardsPage";
 import ExamPage from "./ExamPage";
 import HomePage from "./HomePage";
@@ -15,6 +16,7 @@ export default function AppContent({
   view,
   library,
   study,
+  cardTest,
   importFlow,
   sharing,
   speaking,
@@ -183,6 +185,10 @@ export default function AppContent({
           onUpdateRow={importFlow.updateBulkRow}
           onRemoveRow={importFlow.removeBulkRow}
         />
+      )}
+
+      {view === "card-test" && cardTest && (
+        <CardTestPage flow={cardTest} onSpeak={library.speakGerman} />
       )}
 
       {view === "study" && currentCard && (

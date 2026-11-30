@@ -22,6 +22,7 @@ const pageTitles = {
   "import-preview": "Nhập hàng loạt",
   study: "Kiểm tra",
   result: "Kiểm tra",
+  "card-test": "Kiểm tra thẻ từ vựng",
   "folder-overview": "Tổng các từ vựng",
 };
 

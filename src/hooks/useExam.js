@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { checkAnswer } from "../lib/aiSentence";
+import { checkWriting } from "../lib/aiWriting";
+import { isMeaninglessInput, MEANINGLESS_FEEDBACK } from "../lib/textQuality";
 import {
   checkExamQuestion,
   generateExamSection,
@@ -67,7 +69,9 @@ function deriveSpeakingGrades(section, state) {
         reference: turns.map((turn) => turn.reference || turn.answer).filter(Boolean).join("\n"),
         errors: turns
           .filter((turn) => !turn.correct)
-          .map((turn) => `${turn.label}: ${turn.corrected || turn.answer}`),
+          .map((turn) =>
+            `${turn.label}: ${turn.corrected || (isMeaninglessInput(turn.answer) ? "câu không có nghĩa" : turn.answer)}`
+          ),
         explanation: turns.map((turn) => turn.explanation).filter(Boolean).join(" "),
         tips: [],
         points: turns.map((turn) => turn.correct),
@@ -95,6 +99,44 @@ function deriveSpeakingGrades(section, state) {
   return grades;
 }
 
+function writingGrade(result, item) {
+  const raw = Number(result?.score);
+  return {
+    id: item.id,
+    score: Math.min(item.maxScore, Math.max(0, Math.round((raw / 10) * item.maxScore))),
+    correct: result?.correct === true,
+    corrected: String(result?.corrected || "").trim(),
+    reference: item.reference || "",
+    errors: [],
+    explanation: String(result?.explanation || "AI chưa đưa ra nhận xét.").trim(),
+    tips: [],
+    points: Array.isArray(result?.points) ? result.points.slice(0, 3).map((point) => point === true) : [],
+    writing: true,
+    writingScore: Number.isFinite(raw) ? Math.min(10, Math.max(0, raw)) : 0,
+    wordCount: Number(result?.wordCount) || 0,
+  };
+}
+
+async function gradeWritingItems(level, items) {
+  const grades = [];
+  for (const item of items) {
+    const result = await checkWriting(
+      {
+        level,
+        examMode: true,
+        question: item.prompt,
+        format: item.format,
+        hints: item.hints,
+        minWords: item.minWords,
+        maxWords: item.maxWords,
+      },
+      item.answer
+    );
+    grades.push(writingGrade(result, item));
+  }
+  return grades;
+}
+
 function collectItems(section, state) {
   if (!section || !Array.isArray(section.tasks)) return [];
   const items = [];
@@ -107,6 +149,9 @@ function collectItems(section, state) {
         prompt: task.prompt,
         hints: task.hints || [],
         reference: task.reference || "",
+        format: task.format,
+        minWords: task.minWords,
+        maxWords: task.maxWords,
         answer,
         maxScore: 25,
         taskId: task.id,
@@ -273,11 +318,11 @@ export default function useExam(cards = [], sources = {}, options = {}) {
     });
   }, []);
 
-  // Teil 3 lưu toàn bộ hội thoại; chỉ coi là hoàn thành khi đã chốt thỏa thuận.
+  // Teil 3 lưu toàn bộ hội thoại; nộp bài không bắt buộc phải chốt lịch.
   const setSpeakingChat = useCallback((taskId, chat) => {
     setState((previous) => {
       const current = previous.speaking?.[taskId] || {};
-      const answer = chat?.done ? chatTranscript(chat.messages) : "";
+      const answer = chatTranscript(chat?.messages);
       return {
         ...previous,
         speaking: { ...previous.speaking, [taskId]: { ...current, chat } },
@@ -299,7 +344,7 @@ export default function useExam(cards = [], sources = {}, options = {}) {
     });
   }, []);
 
-  // Sinh câu hỏi phụ cho phần nói: một yêu cầu AI cho mỗi Teil.
+  // Chấm câu trả lời chính trước, rồi mới để AI hỏi tiếp và chấm câu phụ.
   const generateFollowUps = useCallback(
     async (section, task) => {
       const answer = String(state.taskAnswers[task.id] || "").trim();
@@ -307,9 +352,37 @@ export default function useExam(cards = [], sources = {}, options = {}) {
         setError("Hãy viết câu trả lời tiếng Đức trước khi tiếp tục hội thoại.");
         return false;
       }
+      if (isMeaninglessInput(answer)) {
+        setError(MEANINGLESS_FEEDBACK);
+        return false;
+      }
       setBusy(true);
       setError("");
       try {
+        const mainItem = {
+          id: itemId(task),
+          taskType: task.taskType || section.type,
+          prompt: task.prompt,
+          hints: task.hints || [],
+          reference: task.reference || "",
+          answer,
+          maxScore: 25,
+          taskId: task.id,
+        };
+        const mainGrades = await gradeExamItems(
+          levelId,
+          [mainItem],
+          exam?.difficulty || difficulty
+        );
+        const mainGrade = mainGrades[0];
+        if (mainGrade) {
+          setState((previous) => ({
+            ...previous,
+            grades: previous.grades[task.id]
+              ? previous.grades
+              : { ...previous.grades, [task.id]: mainGrade },
+          }));
+        }
         const followUps = await startExamSpeaking(
           levelId,
           task.prompt,
@@ -344,17 +417,26 @@ export default function useExam(cards = [], sources = {}, options = {}) {
       setError("");
       try {
         const derived = deriveSpeakingGrades(section, state);
-        const derivedTaskIds = new Set(Object.keys(derived));
-        const pending = items.filter((item) => !derivedTaskIds.has(item.taskId));
         const nextGrades = { ...state.grades, ...derived };
-        for (let offset = 0; offset < pending.length; offset += 4) {
-          const grades = await gradeExamItems(
-            levelId,
-            pending.slice(offset, offset + 4),
-            exam?.difficulty || difficulty
-          );
+        // Câu chính đã chấm khi bấm "Tiếp tục hội thoại" chỉ giữ lại, không chấm lại.
+        const pending = items.filter((item) => !nextGrades[item.id]);
+        const chunks = (list) => {
+          const result = [];
+          for (let offset = 0; offset < list.length; offset += 4) result.push(list.slice(offset, offset + 4));
+          return result;
+        };
+        const regular = pending.filter((item) => item.taskType !== "writing");
+        const writing = pending.filter((item) => item.taskType === "writing");
+        for (const chunk of chunks(regular)) {
+          const grades = await gradeExamItems(levelId, chunk, exam?.difficulty || difficulty);
           grades.forEach((grade, index) => {
-            nextGrades[pending[offset + index].id] = grade;
+            if (chunk[index]) nextGrades[chunk[index].id] = grade;
+          });
+        }
+        for (const chunk of chunks(writing)) {
+          const grades = await gradeWritingItems(levelId, chunk);
+          grades.forEach((grade, index) => {
+            if (chunk[index]) nextGrades[chunk[index].id] = grade;
           });
         }
         setState((previous) => ({ ...previous, grades: nextGrades }));

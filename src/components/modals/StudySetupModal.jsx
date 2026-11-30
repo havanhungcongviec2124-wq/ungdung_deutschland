@@ -10,6 +10,7 @@ export default function StudySetupModal({
   onStart,
   onOpenSentenceLevel,
   onOpenQuestionLevel,
+  onOpenGuidedSetup,
   onClose,
 }) {
   return (
@@ -45,6 +46,13 @@ export default function StudySetupModal({
           </small>
         </div>
 
+        <button className="study-mode-option guided" onClick={onOpenGuidedSetup}>
+          <strong>Kiểm tra theo lộ trình mới · chọn thẻ</strong>
+          <span>
+            Bạn tự chọn thẻ, chọn trình độ và số câu; làm lần lượt 5 phần nhớ nghĩa, Đức → Việt,
+            Grammatik, đặt câu và hỏi – đáp cùng AI.
+          </span>
+        </button>
         <button className="study-mode-option" onClick={() => onStart("flashcard")}>
           <strong>Lật thẻ từ vựng</strong>
           <span>Xem từ tiếng Đức rồi tự nhớ nghĩa tiếng Việt.</span>

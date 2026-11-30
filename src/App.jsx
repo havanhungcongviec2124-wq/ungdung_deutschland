@@ -4,6 +4,7 @@ import AppContent from "./components/AppContent";
 import AppModals from "./components/AppModals";
 import AppShell from "./components/AppShell";
 import { useAppInstall } from "./hooks/useAppInstall";
+import { useCardTest } from "./hooks/useCardTest";
 import useExam from "./hooks/useExam";
 import { useImport } from "./hooks/useImport";
 import { useLibrary } from "./hooks/useLibrary";
@@ -29,10 +30,12 @@ const NAV_ITEMS = [
 
 const VIEW_KEY = "wortkarte.view.v1";
 
+const EXTRA_VIEWS = new Set(["card-test"]);
+
 function readView() {
   try {
     const value = window.localStorage.getItem(VIEW_KEY);
-    return NAV_ITEMS.some((item) => item.id === value) ? value : "home";
+    return NAV_ITEMS.some((item) => item.id === value) || EXTRA_VIEWS.has(value) ? value : "home";
   } catch {
     return "home";
   }
@@ -55,6 +58,7 @@ export default function App() {
   const { notice, setNotice, toast } = useNotice(initialData.error || "");
   const library = useLibrary({ initialData, toast, setNotice, setModal, setView });
   const study = useStudy({ library, toast, setModal, setView });
+  const cardTest = useCardTest({ library, toast, setModal, setView });
   const importFlow = useImport({ library, toast, setNotice, setModal, setView });
   const speaking = useSpeaking();
   const scheduleSpeaking = useScheduleSpeaking();
@@ -136,6 +140,7 @@ export default function App() {
           view={view}
           library={library}
           study={study}
+          cardTest={cardTest}
           importFlow={importFlow}
           sharing={sharing}
           speaking={speaking}
@@ -152,6 +157,7 @@ export default function App() {
         setModal={setModal}
         library={library}
         study={study}
+        cardTest={cardTest}
         sharing={sharing}
         speaking={speaking}
         scheduleSpeaking={scheduleSpeaking}

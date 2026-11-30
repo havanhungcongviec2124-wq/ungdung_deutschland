@@ -1,5 +1,6 @@
 import { postAi } from "./aiSentence";
 import { DEFAULT_EXAM_DIFFICULTY } from "./examLevels";
+import { isMeaninglessInput, MEANINGLESS_FEEDBACK } from "./textQuality";
 
 // AI tạo biến thể đề từ các đề mẫu của ngân hàng; seed khác nhau mỗi lần làm.
 export async function generateExamSection(level, request) {
@@ -18,7 +19,7 @@ export async function generateExamSection(level, request) {
       parts: Array.isArray(request?.parts) ? request.parts.slice(0, 4) : [],
       samples: Array.isArray(request?.samples) ? request.samples.slice(0, 4) : [],
     },
-    40000
+    90000
   );
   if (!result || typeof result !== "object") {
     throw new Error("AI trả về đề không hợp lệ.");
@@ -54,6 +55,15 @@ export async function generateExamSpeakingCards(
 export async function checkExamQuestion(level, card, question, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   const value = String(question || "").trim();
   if (!value) throw new Error("Hãy viết câu hỏi tiếng Đức.");
+  if (isMeaninglessInput(value)) {
+    return {
+      correct: false,
+      corrected: "",
+      explanation: MEANINGLESS_FEEDBACK,
+      answer: "",
+      answerTranslation: "",
+    };
+  }
   const result = await postAi(
     "/api/exam/speaking",
     {
@@ -71,7 +81,7 @@ export async function checkExamQuestion(level, card, question, difficulty = DEFA
   }
   return {
     correct: result.correct,
-    corrected: String(result.corrected || value).trim(),
+    corrected: String(result.corrected || (result.correct ? value : "")).trim(),
     explanation: String(result.explanation || "").trim(),
     answer: String(result.answer).trim(),
     answerTranslation: String(result.answerTranslation || "").trim(),
@@ -94,17 +104,38 @@ export async function gradeExamItems(level, items, difficulty = DEFAULT_EXAM_DIF
     }));
   if (!payload.length) throw new Error("Hãy trả lời ít nhất một câu trước khi nộp bài.");
 
-  const result = await postAi("/api/exam/grade", { level, difficulty, items: payload }, 40000);
+  const meaninglessGrade = (item) => ({
+    id: item.id,
+    score: 0,
+    correct: false,
+    corrected: "",
+    errors: ["Câu trả lời không có nghĩa"],
+    explanation: MEANINGLESS_FEEDBACK,
+    tips: [],
+    points: item.hints.map(() => false),
+  });
+  const meaningful = payload.filter((item) => !isMeaninglessInput(item.answer));
+  if (!meaningful.length) return payload.map(meaninglessGrade);
+
+  const result = await postAi("/api/exam/grade", { level, difficulty, items: meaningful }, 40000);
   if (!Array.isArray(result?.grades)) {
     throw new Error("AI trả về kết quả chấm điểm không hợp lệ.");
   }
-  return result.grades;
+  return payload.map((item) => {
+    if (isMeaninglessInput(item.answer)) return meaninglessGrade(item);
+    const index = meaningful.indexOf(item);
+    const grade = index >= 0 ? result.grades[index] : null;
+    return grade ? { ...grade, id: item.id } : meaninglessGrade(item);
+  });
 }
 
 // Dùng endpoint nói hiện có để tạo 3–4 câu hỏi phụ theo đúng trình độ của bài thi.
 export async function startExamSpeaking(level, prompt, hints, answer, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   const value = String(answer || "").trim();
   if (!value) throw new Error("Hãy viết câu trả lời tiếng Đức.");
+  if (isMeaninglessInput(value)) {
+    throw new Error(MEANINGLESS_FEEDBACK);
+  }
   const result = await postAi("/api/speaking/start", {
     level,
     question: String(prompt || "").trim(),

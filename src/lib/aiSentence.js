@@ -1,5 +1,7 @@
 import { getApiOrigin } from "./folderSharing";
 import { shuffle } from "./appData";
+import { DEFAULT_EXAM_DIFFICULTY } from "./examLevels";
+import { isMeaninglessInput, MEANINGLESS_FEEDBACK } from "./textQuality";
 
 export function normalizeGermanSpacing(value) {
   return String(value || "")
@@ -77,9 +79,12 @@ export function saveAiLevel(level) {
   }
 }
 
-function cardPayload(card, level) {
+function cardPayload(card, level, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   return {
     level: normalizeAiLevel(level),
+    difficulty: ["easy", "medium", "hard", "expert"].includes(difficulty)
+      ? difficulty
+      : DEFAULT_EXAM_DIFFICULTY,
     word: card?.front || "",
     plural: card?.plural || "",
     meaning: card?.back || "",
@@ -123,8 +128,8 @@ export async function postAi(path, payload, timeoutMs = AI_TIMEOUT_MS) {
   return body;
 }
 
-export async function requestSentencePrompt(card, level) {
-  const result = await postAi("/api/sentence/prompt", cardPayload(card, level));
+export async function requestSentencePrompt(card, level, difficulty = DEFAULT_EXAM_DIFFICULTY) {
+  const result = await postAi("/api/sentence/prompt", cardPayload(card, level, difficulty));
   if (typeof result?.sentence !== "string" || !result.sentence.trim()) {
     throw new Error("AI không tạo được câu mẫu. Hãy thử lại.");
   }
@@ -140,11 +145,14 @@ export async function requestSentencePrompt(card, level) {
   };
 }
 
-export async function checkSentence(card, sentence, level) {
+export async function checkSentence(card, sentence, level, difficulty = DEFAULT_EXAM_DIFFICULTY) {
   const value = String(sentence || "").trim();
   if (!value) throw new Error("Hãy viết câu cần kiểm tra.");
+  if (isMeaninglessInput(value)) {
+    return { correct: false, corrected: "", explanation: MEANINGLESS_FEEDBACK };
+  }
   const result = await postAi("/api/sentence/check", {
-    ...cardPayload(card, level),
+    ...cardPayload(card, level, difficulty),
     sentence: value,
   });
   if (typeof result?.correct !== "boolean") {
@@ -152,7 +160,9 @@ export async function checkSentence(card, sentence, level) {
   }
   let corrected = typeof result.corrected === "string" && result.corrected.trim()
     ? result.corrected.trim()
-    : value;
+    : result.correct
+      ? value
+      : "";
   let correct = result.correct;
   let explanation = typeof result.explanation === "string" ? result.explanation.trim() : "";
 
@@ -166,8 +176,8 @@ export async function checkSentence(card, sentence, level) {
   return { correct, corrected, explanation };
 }
 
-export async function requestQuestionPrompt(card, level) {
-  const result = await postAi("/api/sentence/question", cardPayload(card, level));
+export async function requestQuestionPrompt(card, level, difficulty = DEFAULT_EXAM_DIFFICULTY) {
+  const result = await postAi("/api/sentence/question", cardPayload(card, level, difficulty));
   if (typeof result?.question !== "string" || !result.question.trim()) {
     throw new Error("AI không tạo được câu hỏi. Hãy thử lại.");
   }
@@ -208,11 +218,21 @@ function carriesExpectedMeaning(expected, answer) {
   return meaningful.every((word) => answerSet.has(word));
 }
 
-export async function checkAnswer(card, question, answer, level, expectedAnswer = "") {
+export async function checkAnswer(
+  card,
+  question,
+  answer,
+  level,
+  expectedAnswer = "",
+  difficulty = DEFAULT_EXAM_DIFFICULTY
+) {
   const value = String(answer || "").trim();
   if (!value) throw new Error("Hãy gõ câu trả lời.");
+  if (isMeaninglessInput(value)) {
+    return { correct: false, corrected: "", explanation: MEANINGLESS_FEEDBACK };
+  }
   const result = await postAi("/api/sentence/check", {
-    ...cardPayload(card, level),
+    ...cardPayload(card, level, difficulty),
     kind: "question",
     question: String(question || "").trim(),
     sentence: value,
@@ -224,7 +244,9 @@ export async function checkAnswer(card, question, answer, level, expectedAnswer 
 
   let corrected = typeof result.corrected === "string" && result.corrected.trim()
     ? result.corrected.trim()
-    : value;
+    : result.correct
+      ? value
+      : "";
   let correct = result.correct;
   let explanation = typeof result.explanation === "string" ? result.explanation.trim() : "";
 

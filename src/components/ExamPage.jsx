@@ -336,8 +336,40 @@ function ReadingView({ section, state, onAnswer }) {
   );
 }
 
+function WritingGradeCard({ task, grade }) {
+  return (
+    <div className={`speaking-feedback ${grade.correct ? "good" : "bad"}`}>
+      <div className="speaking-feedback-title">
+        {grade.correct ? <CheckCircle2 size={17} /> : <XCircle size={17} />}
+        <strong>
+          {task.label || "Schreiben"} · {grade.correct ? "Bài viết đạt yêu cầu" : "Bài viết cần sửa"}
+        </strong>
+        <span className="writing-score">{grade.writingScore}/10</span>
+      </div>
+      {grade.points?.length > 0 && (
+        <div className="writing-points">
+          {grade.points.map((covered, index) => (
+            <span key={index} className={covered ? "covered" : "missed"}>
+              {covered ? <CheckCircle2 size={12} /> : <XCircle size={12} />} Ý {index + 1}
+            </span>
+          ))}
+        </div>
+      )}
+      {!grade.correct && grade.corrected && (
+        <p>
+          <span>Bài gợi ý đã sửa: </span>
+          <em>{grade.corrected}</em>
+        </p>
+      )}
+      {grade.wordCount > 0 && <p className="exam-muted">{grade.wordCount} từ</p>}
+      <p>{grade.explanation}</p>
+    </div>
+  );
+}
+
 function GradeCard({ task, grade }) {
   if (!grade) return null;
+  if (grade.writing) return <WritingGradeCard task={task} grade={grade} />;
   return (
     <div className={`exam-grade ${grade.score >= 15 ? "good" : "weak"}`}>
       <div className="exam-grade-head">
@@ -346,8 +378,14 @@ function GradeCard({ task, grade }) {
       </div>
       <div className="exam-grade-grid">
         <div>
-          <span className="exam-feedback-label">Câu đã sửa đúng bằng tiếng Đức</span>
-          <German className="exam-feedback-german">{grade.corrected}</German>
+          {grade.corrected ? (
+            <>
+              <span className="exam-feedback-label">Câu đã sửa đúng bằng tiếng Đức</span>
+              <German className="exam-feedback-german">{grade.corrected}</German>
+            </>
+          ) : (
+            <p>Câu trả lời của bạn không có nghĩa gì cả.</p>
+          )}
         </div>
         <div>
           <span className="exam-feedback-label">Đáp án mẫu</span>
@@ -457,7 +495,8 @@ function ExamVocabTask({ task, flow, onSpeak }) {
         card.question,
         answer,
         flow.levelId,
-        card.expectedAnswer
+        card.expectedAnswer,
+        flow.exam?.difficulty || flow.difficulty
       );
       flow.setSpeakingTurn(
         task.id,
@@ -530,14 +569,18 @@ function ExamVocabTask({ task, flow, onSpeak }) {
                 {turn && (
                   <div className={`exam-turn-feedback ${turn.correct ? "good" : "weak"}`}>
                     <span className="exam-feedback-label">AI kiểm tra câu hỏi</span>
-                    <German>{turn.corrected}</German>
-                    <span className="exam-feedback-label">AI trả lời bằng tiếng Đức</span>
-                    <German>{turn.answer}</German>
-                    {turn.answerTranslation && <small>🇻🇳 {turn.answerTranslation}</small>}
+                    {turn.corrected ? <German>{turn.corrected}</German> : <p>Câu hỏi của bạn không có nghĩa gì cả.</p>}
+                    {turn.answer && (
+                      <>
+                        <span className="exam-feedback-label">AI trả lời bằng tiếng Đức</span>
+                        <German>{turn.answer}</German>
+                        {turn.answerTranslation && <small>🇻🇳 {turn.answerTranslation}</small>}
+                        <button type="button" className="btn-ghost btn-small" onClick={() => onSpeak(turn.answer)}>
+                          <Volume2 size={13} /> Nghe câu trả lời
+                        </button>
+                      </>
+                    )}
                     {turn.explanation && <p>{turn.explanation}</p>}
-                    <button type="button" className="btn-ghost btn-small" onClick={() => onSpeak(turn.answer)}>
-                      <Volume2 size={13} /> Nghe câu trả lời
-                    </button>
                   </div>
                 )}
               </div>
@@ -587,8 +630,14 @@ function ExamVocabTask({ task, flow, onSpeak }) {
                 )}
                 {turn && (
                   <div className={`exam-turn-feedback ${turn.correct ? "good" : "weak"}`}>
-                    <span className="exam-feedback-label">Câu đã sửa đúng bằng tiếng Đức</span>
-                    <German>{turn.corrected}</German>
+                    {turn.corrected ? (
+                      <>
+                        <span className="exam-feedback-label">Câu đã sửa đúng bằng tiếng Đức</span>
+                        <German>{turn.corrected}</German>
+                      </>
+                    ) : (
+                      <p>Câu trả lời của bạn không có nghĩa gì cả.</p>
+                    )}
                     {turn.reference && (
                       <>
                         <span className="exam-feedback-label">Đáp án mẫu</span>
@@ -637,7 +686,11 @@ function ExamPlanningChatTask({ task, flow, onSpeak }) {
         onExamChange={(data) => flow.setSpeakingChat(task.id, data)}
       />
       {flow.state.grades[task.id] && <GradeCard task={task} grade={flow.state.grades[task.id]} />}
-      {!chat?.done && <p className="exam-vocab-status">Hãy trò chuyện đến khi chốt được lịch rồi bấm “Chấm phần này”.</p>}
+      {!chat?.done && (
+        <p className="exam-vocab-status">
+          Bạn có thể bấm “Chấm phần này” dù hai bên chưa chốt được lịch; AI sẽ chấm theo hội thoại hiện có.
+        </p>
+      )}
     </div>
   );
 }
@@ -654,6 +707,7 @@ function TaskView({ task, section, state, flow, onSpeak }) {
   const followUps = state.followUps[task.id] || [];
   const followAnswers = state.followUpAnswers[task.id] || {};
   const readOnly = Boolean(grade);
+  const followUpGradeId = (id) => `${task.id}::${id}`;
 
   return (
     <div className="exam-task">
@@ -683,18 +737,20 @@ function TaskView({ task, section, state, flow, onSpeak }) {
           <button type="button" className="btn-secondary btn-small" onClick={() => onSpeak(task.prompt)}>
             <Play size={14} /> Nghe đề
           </button>
-          {section.type === "speaking" && !readOnly && (
+          {section.type === "speaking" && followUps.length === 0 && (
             <button
               type="button"
               className="btn-secondary btn-small"
-              disabled={flow.busy || !answer.trim() || followUps.length > 0}
+              disabled={flow.busy || !answer.trim()}
               onClick={() => flow.generateFollowUps(section, task)}
             >
-              <Sparkles size={14} /> {followUps.length ? "Đã có câu hỏi phụ" : "Tiếp tục hội thoại"}
+              <Sparkles size={14} /> {grade ? "Thử lại câu hỏi phụ" : "Tiếp tục hội thoại"}
             </button>
           )}
         </div>
       </div>
+
+      {grade && <GradeCard task={task} grade={grade} />}
 
       {followUps.length > 0 && (
         <div className="exam-followups">
@@ -710,19 +766,20 @@ function TaskView({ task, section, state, flow, onSpeak }) {
               <textarea
                 className="exam-textarea compact"
                 value={followAnswers[followUp.id] || ""}
-                readOnly={readOnly}
+                readOnly={Boolean(state.grades[followUpGradeId(followUp.id)])}
                 placeholder="Trả lời bằng tiếng Đức…"
                 onChange={(event) => flow.setFollowUpAnswer(task.id, followUp.id, event.target.value)}
               />
-              {state.grades[`${task.id}::${followUp.id}`] && (
-                <GradeCard task={{ label: `Câu phụ ${index + 1}` }} grade={state.grades[`${task.id}::${followUp.id}`]} />
+              {state.grades[followUpGradeId(followUp.id)] && (
+                <GradeCard
+                  task={{ label: `Câu phụ ${index + 1}` }}
+                  grade={state.grades[followUpGradeId(followUp.id)]}
+                />
               )}
             </div>
           ))}
         </div>
       )}
-
-      {grade && <GradeCard task={task} grade={grade} />}
     </div>
   );
 }
@@ -733,9 +790,13 @@ function speakingTaskReady(task, state) {
     return total > 0 && Object.keys(state.speaking?.[task.id]?.turns || {}).length >= total;
   }
   if (task.speakingMode === "planning-chat") {
-    return Boolean(state.speaking?.[task.id]?.chat?.done);
+    const messages = state.speaking?.[task.id]?.chat?.messages || [];
+    return messages.some((message) => message.role === "user");
   }
-  return Boolean(String(state.taskAnswers[task.id] || "").trim());
+  if (!String(state.taskAnswers[task.id] || "").trim()) return false;
+  return (state.followUps[task.id] || []).every((followUp) =>
+    Boolean(String(state.followUpAnswers[task.id]?.[followUp.id] || "").trim())
+  );
 }
 
 function WrittenView({ section, state, flow, onSpeak }) {
@@ -755,7 +816,14 @@ function ExamRunner({ flow, onSpeak }) {
   const isMcq = ["grammar", "listening", "reading"].includes(section.type);
   const graded = isMcq
     ? section.questions.every((question) => Boolean(state.answers[question.id]))
-    : Array.isArray(section.tasks) && section.tasks.every((task) => Boolean(state.grades[task.id]));
+    : Array.isArray(section.tasks) &&
+      section.tasks.every(
+        (task) =>
+          Boolean(state.grades[task.id]) &&
+          (state.followUps[task.id] || []).every((followUp) =>
+            Boolean(state.grades[`${task.id}::${followUp.id}`])
+          )
+      );
 
   function canSubmit() {
     if (isMcq) {
@@ -771,7 +839,7 @@ function ExamRunner({ flow, onSpeak }) {
       if (missing.speakingMode === "vocab") {
         flow.setError("Hãy hoàn thành cả 8 lượt thẻ từ trong Teil 1 trước khi nộp.");
       } else if (missing.speakingMode === "planning-chat") {
-        flow.setError("Hãy trò chuyện đến khi chốt được lịch trong Teil 3 trước khi nộp.");
+        flow.setError("Hãy nói ít nhất một câu trong Teil 3 trước khi nộp; không cần chốt lịch.");
       } else {
         flow.setError("Hãy trả lời đủ các nhiệm vụ trong phần này trước khi nộp.");
       }

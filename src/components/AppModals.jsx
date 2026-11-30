@@ -1,4 +1,5 @@
 import CardModal from "./modals/CardModal";
+import CardTestSetupModal from "./modals/CardTestSetupModal";
 import DeleteFolderModal from "./modals/DeleteFolderModal";
 import FolderModal from "./modals/FolderModal";
 import InstallModal from "./modals/InstallModal";
@@ -17,6 +18,7 @@ export default function AppModals({
   setModal,
   library,
   study,
+  cardTest,
   sharing,
   speaking,
   scheduleSpeaking,
@@ -83,6 +85,17 @@ export default function AppModals({
           onStart={study.startStudy}
           onOpenSentenceLevel={study.openSentenceLevelSetup}
           onOpenQuestionLevel={study.openQuestionLevelSetup}
+          onOpenGuidedSetup={() =>
+            cardTest.openSetup(study.studySourceCards, study.studyLimitValue)
+          }
+          onClose={close}
+        />
+      )}
+
+      {modal === "card-test-setup" && cardTest && (
+        <CardTestSetupModal
+          flow={cardTest}
+          onBack={() => setModal("study")}
           onClose={close}
         />
       )}

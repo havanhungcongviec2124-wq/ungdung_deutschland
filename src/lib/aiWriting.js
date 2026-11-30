@@ -1,4 +1,5 @@
 import { postAi } from "./aiSentence";
+import { isMeaninglessInput, MEANINGLESS_FEEDBACK } from "./textQuality";
 
 // Đề viết Goethe A2 Schreiben dùng trình độ cố định A2.2, giống phần nói.
 export const WRITING_LEVEL = "A2.2";
@@ -13,7 +14,8 @@ function topicPayload(topic, answer) {
     ? topic.hints.filter(Boolean).slice(0, 6).map((item) => String(item).trim())
     : [];
   return {
-    level: WRITING_LEVEL,
+    level: String(topic?.level || WRITING_LEVEL).trim() || WRITING_LEVEL,
+    examMode: topic?.examMode === true,
     question: String(topic?.question || "").trim(),
     format: String(topic?.format || "SMS").trim(),
     hints,
@@ -29,6 +31,16 @@ export async function checkWriting(topic, answer) {
   if (!value) throw new Error("Hãy viết bài cần chấm.");
   const question = String(topic?.question || "").trim();
   if (!question) throw new Error("Thiếu đề bài viết.");
+  if (isMeaninglessInput(value)) {
+    return {
+      correct: false,
+      corrected: "",
+      explanation: MEANINGLESS_FEEDBACK,
+      score: 0,
+      points: [false, false, false],
+      wordCount: countGermanWords(value),
+    };
+  }
 
   const result = await postAi("/api/writing/check", {
     ...topicPayload(topic, value),
@@ -43,7 +55,7 @@ export async function checkWriting(topic, answer) {
   while (points.length < 3) points.push(false);
   return {
     correct: result.correct,
-    corrected: String(result.corrected || value).trim(),
+    corrected: String(result.corrected || (result.correct ? value : "")).trim(),
     explanation: String(result.explanation || "AI chưa đưa ra nhận xét.").trim(),
     score: Math.min(10, Math.max(0, Number(result.score) || 0)),
     points,

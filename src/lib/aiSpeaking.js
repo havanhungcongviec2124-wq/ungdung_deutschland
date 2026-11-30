@@ -57,7 +57,7 @@ export async function startSpeaking(topic, answer) {
   }
   return {
     correct: result.correct,
-    corrected: String(result.corrected || value).trim(),
+    corrected: String(result.corrected || (result.correct ? value : "")).trim(),
     explanation: String(result.explanation || "AI chưa đưa ra nhận xét.").trim(),
     followUps: result.followUps
       .filter((item) => item && String(item.question || "").trim())
@@ -85,7 +85,7 @@ export async function checkSpeaking(topic, question, answer) {
   }
   return {
     correct: result.correct,
-    corrected: String(result.corrected || value).trim(),
+    corrected: String(result.corrected || (result.correct ? value : "")).trim(),
     explanation: String(result.explanation || "AI chưa đưa ra nhận xét.").trim(),
   };
 }
