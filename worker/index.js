@@ -1221,6 +1221,11 @@ async function translationGenerate(request, env) {
   if (items.length < groups.length) {
     items = items.concat(buildFallbackGroupItems(groups, direction, items.length));
   }
+  const fallbackAll = buildFallbackGroupItems(groups, direction, 0);
+  missing = findMissingVocabulary(items, groups, direction);
+  for (const entry of missing) {
+    items[entry.index] = fallbackAll[entry.index];
+  }
   const responseBody = {
     level,
     difficulty,
