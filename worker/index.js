@@ -1124,8 +1124,12 @@ async function translationGenerate(request, env) {
     `Trình độ tiếng Đức: ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
     `Chủ đề: ${topic}. Yêu cầu cụ thể của người học: ${requirement}. ` +
     `Có đúng ${groups.length} item, item thứ nhất ứng với nhóm 1, item thứ hai ứng với nhóm 2, cứ thế theo thứ tự; id là t1, t2... ` +
-    `Mỗi item phải dùng TẤT CẢ các từ tiếng Đức trong nhóm của nó một cách tự nhiên; ` +
-    `không dùng từ của nhóm khác, không thêm từ tiếng Đức ngoài danh sách. ` +
+    `source là câu tự nhiên bằng ngôn ngữ nguồn, reference là bản dịch tự nhiên sang ngôn ngữ đích. ` +
+    `Mỗi item phải dùng TẤT CẢ các từ tiếng Đức trong nhóm của nó ở bản tiếng Đức (source nếu source là tiếng Đức, reference nếu reference là tiếng Đức), ` +
+    `dưới dạng đã chia động từ hoặc đã đổi mạo từ cho đúng ngữ pháp. ` +
+    `Không dùng từ của nhóm khác, không thêm từ tiếng Đức ngoài danh sách. ` +
+    `Khi nguồn là tiếng Việt, hãy viết câu tiếng Việt tự nhiên theo nghĩa của nhóm từ rồi dịch sang tiếng Đức; ` +
+    `không đưa tên từ tiếng Đức vào câu tiếng Việt và không dịch máy từng từ. ` +
     `Mọi thẻ từ trong danh sách phải xuất hiện đúng một lần trong toàn bộ đề, không bỏ sót và không lặp lại. ` +
     `Số thẻ trong mỗi câu là khác nhau theo từng nhóm, có câu một từ, có câu nhiều từ. ` +
     `Các câu phải khác nhau, tự nhiên, đúng ngữ pháp và sát yêu cầu; không lặp lại câu mẫu có bản quyền. ` +
