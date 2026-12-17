@@ -99,6 +99,58 @@ button { cursor: pointer; }
 .nav-item.active { background: #eff7ff; color: #557deb; }
 .nav-toggle { color: #6f7f93; }
 .nav-toggle:hover { background: #f6f9fc; color: #557deb; }
+
+/* Table test */
+.table-test-setup { display: grid; gap: 16px; }
+.table-test-select {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid #dbe3ef;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 16px;
+  background: #fff;
+  color: #223046;
+}
+.table-test-direction-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.table-test-wrap { overflow: auto; background: #fff; border: 1px solid #e3e9f2; border-radius: 18px; }
+.table-test-table { width: 100%; border-collapse: collapse; min-width: 640px; }
+.table-test-table th,
+.table-test-table td { padding: 14px 16px; text-align: left; border-bottom: 1px solid #edf1f5; vertical-align: middle; font-size: 16px; }
+.table-test-table th { background: #f8fafc; color: #526174; font-weight: 700; }
+.table-test-index { width: 56px; color: #7b8796; text-align: center !important; }
+.table-test-prompt { font-weight: 600; color: #1f2d3d; }
+.table-test-input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #d7e1ec;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 16px;
+  background: #fff;
+  color: #1f2d3d;
+}
+.table-test-input:focus { outline: 2px solid #dbe8ff; border-color: #6f93f2; }
+.table-test-input:disabled { background: #f8fafc; }
+.table-test-result {
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  background: #f3f8ff;
+  border: 1px solid #d9e8ff;
+  border-radius: 14px;
+  font-size: 16px;
+  color: #29456f;
+}
+.table-test-feedback { min-width: 180px; }
+.table-test-ok { display: inline-flex; align-items: center; gap: 8px; color: #1f8f5f; font-weight: 700; }
+.table-test-bad { display: inline-flex; align-items: flex-start; gap: 8px; color: #d65b5b; font-weight: 700; flex-direction: column; }
+.table-test-bad > svg { flex-shrink: 0; }
+.table-test-bad small { color: #6f5a5a; font-weight: 600; font-size: 14px; }
+.table-test-table tr.is-correct td { background: #f6fcf8; }
+.table-test-table tr.is-wrong td { background: #fff9f9; }
+@media (max-width: 720px) {
+  .table-test-direction-grid { grid-template-columns: 1fr; }
+}
 .nav-count { margin-left: auto; font-size: 11px; color: #99a4b0; }
 
 /* Folders */

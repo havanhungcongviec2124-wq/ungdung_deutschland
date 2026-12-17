@@ -1,4 +1,5 @@
 import CardTestPage from "./CardTestPage";
+import TableTestPage from "./TableTestPage";
 import { CardsPage, FolderOverviewPage } from "./CardsPage";
 import ExamPage from "./ExamPage";
 import HomePage from "./HomePage";
@@ -17,6 +18,7 @@ export default function AppContent({
   library,
   study,
   cardTest,
+  tableTest,
   importFlow,
   sharing,
   speaking,
@@ -189,6 +191,13 @@ export default function AppContent({
 
       {view === "card-test" && cardTest && (
         <CardTestPage flow={cardTest} onSpeak={library.speakGerman} />
+      )}
+
+      {view === "table-test" && tableTest && (
+        <TableTestPage
+          flow={tableTest}
+          folderName={tableTest.session?.folderName || library.currentFolder?.name || "Tất cả thư mục"}
+        />
       )}
 
       {view === "study" && currentCard && (

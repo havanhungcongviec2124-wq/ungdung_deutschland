@@ -1,5 +1,6 @@
 import CardModal from "./modals/CardModal";
 import CardTestSetupModal from "./modals/CardTestSetupModal";
+import TableTestSetupModal from "./modals/TableTestSetupModal";
 import DeleteFolderModal from "./modals/DeleteFolderModal";
 import FolderModal from "./modals/FolderModal";
 import InstallModal from "./modals/InstallModal";
@@ -19,6 +20,7 @@ export default function AppModals({
   library,
   study,
   cardTest,
+  tableTest,
   sharing,
   speaking,
   scheduleSpeaking,
@@ -88,6 +90,15 @@ export default function AppModals({
           onOpenGuidedSetup={() =>
             cardTest.openSetup(study.studySourceCards, study.studyLimitValue)
           }
+          onOpenTableTest={tableTest.openSetup}
+          onClose={close}
+        />
+      )}
+
+      {modal === "table-test-setup" && tableTest && (
+        <TableTestSetupModal
+          flow={tableTest}
+          onBack={() => setModal("study")}
           onClose={close}
         />
       )}
