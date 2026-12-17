@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Languages, Loader2, Sparkles, XCircle } from "lucide-react";
 import { AI_LEVELS } from "../lib/aiSentence";
 import { EXAM_DIFFICULTIES, getExamDifficulty } from "../lib/examLevels";
@@ -10,8 +11,25 @@ export default function TranslationPage({ flow }) {
     folders, selectedFolderIds, selectedFolders, vocabulary, toggleFolder,
   } = flow;
 
+  const [folderMenuOpen, setFolderMenuOpen] = useState(false);
+  const folderMenuRef = useRef(null);
+
+  useEffect(() => {
+    if (!folderMenuOpen) return undefined;
+    function handlePointerDown(event) {
+      if (!folderMenuRef.current?.contains(event.target)) setFolderMenuOpen(false);
+    }
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [folderMenuOpen]);
+
   const sourceLabel = direction === "vi-to-de" ? "Tiếng Việt" : "Tiếng Đức";
   const targetLabel = direction === "vi-to-de" ? "Tiếng Đức" : "Tiếng Việt";
+  const folderTriggerLabel = selectedFolders.length === 0
+    ? "Chọn thư mục từ vựng..."
+    : selectedFolders.length <= 2
+      ? selectedFolders.map((folder) => folder.name).join(", ")
+      : `Đã chọn ${selectedFolders.length} thư mục`;
 
   return (
     <section className="card-test-page">
@@ -27,30 +45,42 @@ export default function TranslationPage({ flow }) {
         <div className="translation-panel">
           <div className="card-test-config-title">Thư mục từ vựng (chọn 1 hoặc nhiều)</div>
           {folders.length ? (
-            <div className="translation-folder-grid">
-              {folders.map((folder) => {
-                const active = selectedFolderIds.includes(folder.id);
-                return (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    className={`translation-folder-chip ${active ? "active" : ""}`}
-                    onClick={() => toggleFolder(folder.id)}
-                    aria-pressed={active}
-                  >
-                    <span className="translation-folder-dot" style={{ background: folder.color || "#6f93f2" }} />
-                    <span className="translation-folder-name">{folder.name}</span>
-                    <span className="translation-folder-check">{active ? "✓" : "+"}</span>
-                  </button>
-                );
-              })}
+            <div className="translation-folder-select" ref={folderMenuRef}>
+              <button
+                type="button"
+                className={`translation-folder-select-trigger ${folderMenuOpen ? "open" : ""}`}
+                onClick={() => setFolderMenuOpen((open) => !open)}
+                aria-haspopup="listbox"
+                aria-expanded={folderMenuOpen}
+              >
+                <span className="translation-folder-select-value">{folderTriggerLabel}</span>
+                <span className="translation-folder-select-caret" aria-hidden="true">▾</span>
+              </button>
+              {folderMenuOpen && (
+                <div className="translation-folder-menu" role="listbox" aria-multiselectable="true">
+                  {folders.map((folder) => {
+                    const active = selectedFolderIds.includes(folder.id);
+                    return (
+                      <label key={folder.id} className={`translation-folder-option ${active ? "active" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={active}
+                          onChange={() => toggleFolder(folder.id)}
+                        />
+                        <span className="translation-folder-dot" style={{ background: folder.color || "#6f93f2" }} />
+                        <span className="translation-folder-option-name">{folder.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           ) : (
             <p className="muted" style={{ margin: 0 }}>Chưa có thư mục từ vựng. Bạn vẫn có thể nhập yêu cầu để AI tạo câu.</p>
           )}
           <p className="muted translation-hint" style={{ margin: 0 }}>
             {selectedFolders.length
-              ? `Đã chọn ${selectedFolders.length} thư mục · ${vocabulary.length} thẻ từ sẽ được dùng để AI tạo câu.`
+              ? `${vocabulary.length} thẻ từ sẽ được dùng để AI tạo câu.`
               : "Chưa chọn thư mục nào; AI sẽ tạo câu theo yêu cầu bạn nhập."}
           </p>
 
