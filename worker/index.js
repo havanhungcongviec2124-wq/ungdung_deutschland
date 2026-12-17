@@ -109,6 +109,35 @@ const SENTENCE_QUESTION_SCHEMA = {
   required: ["question", "translation", "hint", "expectedAnswer"],
 };
 
+const TRANSLATION_GENERATE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    items: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          id: { type: "STRING" },
+          source: { type: "STRING" },
+          reference: { type: "STRING" },
+        },
+        required: ["id", "source", "reference"],
+      },
+    },
+  },
+  required: ["items"],
+};
+
+const TRANSLATION_CHECK_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    correct: { type: "BOOLEAN" },
+    corrected: { type: "STRING" },
+    explanation: { type: "STRING" },
+  },
+  required: ["correct", "corrected", "explanation"],
+};
+
 const SPEAKING_SHEET_SCHEMA = {
   type: "OBJECT",
   properties: {
@@ -996,6 +1025,130 @@ async function sentenceCheck(request, env) {
   }
 
   const responseBody = { correct, usesWord, corrected, explanation };
+  await writeAiCache(env, cacheKey, responseBody);
+  return json(responseBody, 200, { "x-ai-cache": "miss" });
+}
+
+// ---------- Luyện dịch câu Việt <-> Đức theo yêu cầu bài học ----------
+function normalizeTranslationDirection(value) {
+  return value === "de-to-vi" ? "de-to-vi" : "vi-to-de";
+}
+
+async function translationGenerate(request, env) {
+  const body = await parseAiRequest(request);
+  if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
+  const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
+  const direction = normalizeTranslationDirection(body?.direction);
+  const count = Math.min(12, Math.max(1, Math.round(Number(body?.count) || 5)));
+  const requirement = cleanText(body?.requirement, 800);
+  const topic = cleanText(body?.topic, 200) || "chủ đề sinh hoạt hằng ngày";
+  const seed = cleanText(body?.seed, 80) || String(Date.now());
+  if (!requirement) {
+    return json({ error: "Hãy nhập yêu cầu bài học để AI tạo câu." }, 400);
+  }
+
+  const sourceLanguage = direction === "vi-to-de" ? "tiếng Việt" : "tiếng Đức";
+  const targetLanguage = direction === "vi-to-de" ? "tiếng Đức" : "tiếng Việt";
+  const cacheKey = await aiCacheKey("translation-generate", {
+    level,
+    difficulty,
+    direction,
+    count,
+    requirement,
+    topic,
+  });
+  const cached = await readAiCache(env, cacheKey);
+  if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
+  if (!(await allowAiRequest(request, env))) {
+    return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
+  }
+
+  const instruction =
+    `Soạn ${count} câu ${sourceLanguage} rời rạc để người học dịch sang ${targetLanguage}. ` +
+    `Trình độ tiếng Đức: ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
+    `Chủ đề: ${topic}. Yêu cầu cụ thể của người học: ${requirement}. ` +
+    "Mỗi câu phải khác nhau, tự nhiên, đúng ngữ pháp và sát yêu cầu; không lặp lại câu mẫu có bản quyền. " +
+    "item.id là tăng dần từ t1. source là câu cần dịch bằng đúng ngôn ngữ nguồn. " +
+    "reference là bản dịch đúng, tự nhiên bằng đúng ngôn ngữ đích. " +
+    "Nếu ngôn ngữ đích là tiếng Việt thì reference phải là tiếng Việt có dấu rõ ràng. " +
+    "Nếu ngôn ngữ đích là tiếng Đức thì reference phải là tiếng Đức thuần túy, không lẫn tiếng Việt. " +
+    "Trả JSON thuần túy đúng schema, không markdown.";
+  const payload = {
+    level,
+    difficulty,
+    direction,
+    count,
+    topic,
+    requirement,
+    word: topic,
+    note: `seed=${seed}`,
+  };
+  const result = await callAi(env, instruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, 2048);
+  if (result instanceof Response) return result;
+
+  const items = (Array.isArray(result.items) ? result.items : [])
+    .map((item, index) => ({
+      id: cleanText(item?.id, 30) || `t${index + 1}`,
+      source: cleanText(item?.source, 400),
+      reference: cleanText(item?.reference, 400),
+    }))
+    .filter((item) => item.source && item.reference)
+    .slice(0, count);
+  if (!items.length) {
+    return json({ error: "AI chưa tạo được câu dịch. Hãy thử lại." }, 502);
+  }
+  const responseBody = { level, difficulty, direction, items };
+  await writeAiCache(env, cacheKey, responseBody);
+  return json(responseBody, 200, { "x-ai-cache": "miss" });
+}
+
+async function translationCheck(request, env) {
+  const body = await parseAiRequest(request);
+  if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
+  const direction = normalizeTranslationDirection(body?.direction);
+  const level = normalizeAiLevel(body?.level);
+  const difficulty = normalizeExamDifficulty(body?.difficulty);
+  const source = cleanText(body?.source, 400);
+  const answer = cleanText(body?.answer, 600);
+  const reference = cleanText(body?.reference, 400);
+  if (!source || !answer || !reference) {
+    return json({ error: "Thiếu câu nguồn, bản dịch hoặc đáp án cần chấm." }, 400);
+  }
+  if (isMeaninglessInput(answer)) {
+    return json(
+      { correct: false, corrected: "", explanation: MEANINGLESS_FEEDBACK },
+      200,
+      { "x-ai-cache": "bypass" }
+    );
+  }
+
+  const targetLanguage = direction === "vi-to-de" ? "tiếng Đức" : "tiếng Việt";
+  const payload = { level, difficulty, direction, source, answer, word: source, note: `reference=${reference}` };
+  const cacheKey = await aiCacheKey("translation-check-v1", payload);
+  const cached = await readAiCache(env, cacheKey);
+  if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
+  if (!(await allowAiRequest(request, env))) {
+    return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
+  }
+
+  const instruction =
+    `Chấm bản dịch ${targetLanguage} của bạn cho câu nguồn đã cho, ở trình độ tiếng Đức ${level}. ` +
+    `${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
+    "Đánh giá theo NGỮ NGHĨA trước: mọi cách dịch tự nhiên truyền đúng thông tin đều là đúng, dù khác bản dịch tham khảo. " +
+    "Chỉ chấm sai khi bản dịch thiếu ý, thêm ý, đảo nghĩa, hoặc sai ngữ pháp rõ ràng theo trình độ đã chọn. " +
+    "Không bắt bạn dùng đúng từng từ trong bản dịch tham khảo. " +
+    "corrected là bản dịch hay nhất bằng đúng ngôn ngữ đích; nếu bản dịch của bạn đã đúng thì giữ nguyên. " +
+    "explanation là tối đa 3 câu tiếng Việt, luôn gọi người viết là 'bạn', nêu rõ đúng/sai và cách sửa nếu có. " +
+    "Nếu bản dịch là chuỗi vô nghĩa, trả correct=false, corrected để trống và explanation báo rằng câu bạn nhập không có nghĩa; TUYỆT ĐỐI không lặp lại chuỗi vô nghĩa đó. " +
+    "Trả JSON thuần túy đúng schema, không markdown.";
+  const result = await callAi(env, instruction, payload, answer, TRANSLATION_CHECK_SCHEMA, 512);
+  if (result instanceof Response) return result;
+  const responseBody = {
+    correct: result.correct === true,
+    corrected: cleanText(result.corrected, 500) || (result.correct === true ? answer : ""),
+    explanation: cleanText(result.explanation, 600) || "AI chưa đưa ra nhận xét.",
+  };
   await writeAiCache(env, cacheKey, responseBody);
   return json(responseBody, 200, { "x-ai-cache": "miss" });
 }
@@ -2311,6 +2464,8 @@ export default {
       "/api/sentence/prompt": sentencePrompt,
       "/api/sentence/question": sentenceQuestion,
       "/api/sentence/check": sentenceCheck,
+      "/api/translation/generate": translationGenerate,
+      "/api/translation/check": translationCheck,
       "/api/speaking/generate-topic": generateSpeakingTopic,
       "/api/speaking/start": speakingStart,
       "/api/speaking/check": speakingCheck,

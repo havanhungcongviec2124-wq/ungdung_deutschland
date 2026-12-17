@@ -24,6 +24,7 @@ const pageTitles = {
   result: "Kiểm tra",
   "card-test": "Kiểm tra thẻ từ vựng",
   "table-test": "Kiểm tra dạng bảng",
+  "translation": "Dịch câu Đức ↔ Việt",
   "folder-overview": "Tổng các từ vựng",
 };
 

@@ -1,0 +1,151 @@
+import { useRef, useState } from "react";
+import { readSavedAiLevel, normalizeAiLevel, saveAiLevel } from "../lib/aiSentence";
+import { DEFAULT_EXAM_DIFFICULTY } from "../lib/examLevels";
+import { checkTranslation, generateTranslationExercises } from "../lib/aiTranslation";
+
+export function useTranslationPractice({ toast, setView }) {
+  const [level, setLevelState] = useState(() => normalizeAiLevel(readSavedAiLevel()));
+  const [difficulty, setDifficulty] = useState(DEFAULT_EXAM_DIFFICULTY);
+  const [direction, setDirection] = useState("vi-to-de");
+  const [topic, setTopic] = useState("");
+  const [requirement, setRequirement] = useState("");
+  const [count, setCount] = useState("5");
+  const [loading, setLoading] = useState(false);
+  const [gradingAll, setGradingAll] = useState(false);
+  const [session, setSession] = useState(null);
+  const sessionRef = useRef(null);
+  sessionRef.current = session;
+
+  function setLevel(value) {
+    const next = normalizeAiLevel(value);
+    setLevelState(next);
+    saveAiLevel(next);
+  }
+
+  async function generate() {
+    const text = String(requirement || "").trim();
+    if (!text) {
+      toast("Hãy nhập yêu cầu bài học để AI tạo câu dịch.");
+      return;
+    }
+    const amount = Math.min(12, Math.max(1, Math.round(Number(count) || 5)));
+    setLoading(true);
+    try {
+      const result = await generateTranslationExercises({
+        level,
+        difficulty,
+        direction,
+        count: amount,
+        topic: topic.trim(),
+        requirement: text,
+      });
+      const items = (result.items || []).map((item) => ({
+        ...item,
+        answer: "",
+        grade: null,
+      }));
+      setSession({
+        level,
+        difficulty,
+        direction,
+        topic: topic.trim(),
+        requirement: text,
+        items,
+        createdAt: Date.now(),
+      });
+      setView("translation");
+    } catch (error) {
+      toast(error.message || "Không tạo được câu dịch.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function setAnswer(id, value) {
+    setSession((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        items: prev.items.map((item) =>
+          item.id === id ? { ...item, answer: value, grade: item.grade ? { ...item.grade, stale: true } : item.grade } : item
+        ),
+      };
+    });
+  }
+
+  async function gradeOne(item) {
+    const current = sessionRef.current;
+    const live = current?.items.find((entry) => entry.id === item.id) || item;
+    const answer = String(live.answer || "").trim();
+    if (!answer) {
+      toast("Hãy nhập bản dịch trước khi chấm.");
+      return;
+    }
+    setSession((prev) => prev ? ({
+      ...prev,
+      items: prev.items.map((entry) => entry.id === item.id ? { ...entry, grade: { loading: true } } : entry),
+    }) : prev);
+    try {
+      const result = await checkTranslation({
+        level: current.level,
+        difficulty: current.difficulty,
+        direction: current.direction,
+        source: live.source,
+        answer,
+        reference: live.reference,
+      });
+      setSession((prev) => prev ? ({
+        ...prev,
+        items: prev.items.map((entry) => entry.id === item.id ? { ...entry, grade: { ...result, loading: false, stale: false } } : entry),
+      }) : prev);
+    } catch (error) {
+      setSession((prev) => prev ? ({
+        ...prev,
+        items: prev.items.map((entry) => entry.id === item.id ? { ...entry, grade: { error: error.message || "Không chấm được.", loading: false } } : entry),
+      }) : prev);
+    }
+  }
+
+  async function gradeAll() {
+    const current = sessionRef.current;
+    if (!current?.items?.length) return;
+    const targets = current.items.filter((item) => String(item.answer || "").trim());
+    if (!targets.length) {
+      toast("Bạn chưa nhập bản dịch nào để AI chấm.");
+      return;
+    }
+    setGradingAll(true);
+    let index = 0;
+    async function worker() {
+      while (index < targets.length) {
+        const item = targets[index++];
+        await gradeOne(item);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(3, targets.length) }, () => worker()));
+    setGradingAll(false);
+    toast(`AI đã chấm ${targets.length} câu dịch.`);
+  }
+
+  return {
+    level,
+    setLevel,
+    difficulty,
+    setDifficulty,
+    direction,
+    setDirection,
+    topic,
+    setTopic,
+    requirement,
+    setRequirement,
+    count,
+    setCount,
+    loading,
+    gradingAll,
+    session,
+    generate,
+    setAnswer,
+    gradeOne,
+    gradeAll,
+  };
+}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarClock, CheckCircle2, GraduationCap, Layers3, Link2, Mic, PenLine, Table2, Upload } from "lucide-react";
+import { BookOpen, CalendarClock, CheckCircle2, GraduationCap, Languages, Layers3, Link2, Mic, PenLine, Table2, Upload } from "lucide-react";
 import AppContent from "./components/AppContent";
 import AppModals from "./components/AppModals";
 import AppShell from "./components/AppShell";
 import { useAppInstall } from "./hooks/useAppInstall";
 import { useCardTest } from "./hooks/useCardTest";
 import { useTableTest } from "./hooks/useTableTest";
+import { useTranslationPractice } from "./hooks/useTranslationPractice";
 import useExam from "./hooks/useExam";
 import { useImport } from "./hooks/useImport";
 import { useLibrary } from "./hooks/useLibrary";
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
   { id: "cards", label: "Thẻ từ vựng", icon: BookOpen },
   { id: "speaking", label: "Luyện nói", icon: Mic },
   { id: "table-test", label: "Kiểm tra dạng bảng", icon: Table2 },
+  { id: "translation", label: "Dịch câu Đức ↔ Việt", icon: Languages },
   { id: "schedule-speaking", label: "Thống nhất lịch trình", icon: CalendarClock },
   { id: "writing", label: "Luyện viết SMS và Thư", icon: PenLine },
   { id: "test", label: "Làm bài Test", icon: GraduationCap },
@@ -32,7 +34,7 @@ const NAV_ITEMS = [
 
 const VIEW_KEY = "wortkarte.view.v1";
 
-const EXTRA_VIEWS = new Set(["card-test"]);
+const EXTRA_VIEWS = new Set(["card-test", "translation"]);
 
 function readView() {
   try {
@@ -62,6 +64,7 @@ export default function App() {
   const study = useStudy({ library, toast, setModal, setView });
   const cardTest = useCardTest({ library, toast, setModal, setView });
   const tableTest = useTableTest({ library, toast, setModal, setView });
+  const translation = useTranslationPractice({ toast, setView });
   const importFlow = useImport({ library, toast, setNotice, setModal, setView });
   const speaking = useSpeaking();
   const scheduleSpeaking = useScheduleSpeaking();
@@ -151,6 +154,7 @@ export default function App() {
           study={study}
           cardTest={cardTest}
           tableTest={tableTest}
+          translation={translation}
           importFlow={importFlow}
           sharing={sharing}
           speaking={speaking}
@@ -169,6 +173,7 @@ export default function App() {
         study={study}
         cardTest={cardTest}
         tableTest={tableTest}
+        translation={translation}
         sharing={sharing}
         speaking={speaking}
         scheduleSpeaking={scheduleSpeaking}

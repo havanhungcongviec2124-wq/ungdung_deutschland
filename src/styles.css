@@ -183,6 +183,41 @@ button { cursor: pointer; }
 .table-test-grade.bad { background: #fff8f8; border: 1px solid #f1dada; }
 .table-test-bad-inline { display: inline-flex; align-items: center; gap: 8px; color: #d65b5b; font-weight: 700; }
 
+/* Translation practice */
+.translation-layout { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.translation-panel { background: #fff; border: 1px solid #e3e9f2; border-radius: 20px; padding: 22px; display: grid; gap: 14px; }
+.translation-config-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px; gap: 12px; }
+.translation-field { display: grid; gap: 8px; }
+.translation-field > span { font-size: 14px; font-weight: 700; color: #526174; }
+.translation-field-small { max-width: 120px; }
+.translation-textarea {
+  width: 100%;
+  min-height: 56px;
+  border: 1px solid #d7e1ec;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 16px;
+  background: #fff;
+  color: #1f2d3d;
+  resize: vertical;
+  font-family: inherit;
+  line-height: 1.5;
+}
+.translation-textarea:focus { outline: 2px solid #dbe8ff; border-color: #6f93f2; }
+.translation-result-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.translation-list { display: grid; gap: 14px; }
+.translation-item { border: 1px solid #e7edf4; border-radius: 16px; padding: 16px; display: grid; gap: 12px; background: #fbfcfe; }
+.translation-item-head { display: flex; gap: 14px; align-items: flex-start; }
+.translation-index { width: 30px; height: 30px; border-radius: 999px; background: #eef4ff; color: #4f6fd8; display: grid; place-items: center; font-weight: 700; flex-shrink: 0; }
+.translation-source p { margin: 6px 0 0; font-size: 17px; color: #1f2d3d; line-height: 1.55; }
+@media (max-width: 1100px) {
+  .translation-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .translation-config-row { grid-template-columns: 1fr; }
+  .translation-field-small { max-width: none; }
+}
+
 @media (max-width: 720px) {
   .table-test-direction-grid { grid-template-columns: 1fr; }
 }

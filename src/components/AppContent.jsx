@@ -1,5 +1,6 @@
 import CardTestPage from "./CardTestPage";
 import TableTestPage from "./TableTestPage";
+import TranslationPage from "./TranslationPage";
 import { CardsPage, FolderOverviewPage } from "./CardsPage";
 import ExamPage from "./ExamPage";
 import HomePage from "./HomePage";
@@ -19,6 +20,7 @@ export default function AppContent({
   study,
   cardTest,
   tableTest,
+  translation,
   importFlow,
   sharing,
   speaking,
@@ -215,6 +217,10 @@ export default function AppContent({
             </div>
           </section>
         )
+      )}
+
+      {view === "translation" && translation && (
+        <TranslationPage flow={translation} />
       )}
 
       {view === "study" && currentCard && (
