@@ -27,7 +27,6 @@ export function useTranslationPractice({ library, toast, setView }) {
   const [direction, setDirection] = useState("vi-to-de");
   const [topic, setTopic] = useState("");
   const [requirement, setRequirement] = useState("");
-  const [count, setCount] = useState("5");
   const [loading, setLoading] = useState(false);
   const [gradingAll, setGradingAll] = useState(false);
   const [session, setSession] = useState(null);
@@ -62,14 +61,16 @@ export function useTranslationPractice({ library, toast, setView }) {
       toast("Hãy nhập yêu cầu bài học để AI tạo câu dịch.");
       return;
     }
-    const amount = Math.min(12, Math.max(1, Math.round(Number(count) || 5)));
+    if (!vocabulary.length) {
+      toast("Hãy chọn ít nhất một thư mục có thẻ từ.");
+      return;
+    }
     setLoading(true);
     try {
       const result = await generateTranslationExercises({
         level,
         difficulty,
         direction,
-        count: amount,
         topic: topic.trim(),
         requirement: text,
         vocabulary,
@@ -180,8 +181,6 @@ export function useTranslationPractice({ library, toast, setView }) {
     setTopic,
     requirement,
     setRequirement,
-    count,
-    setCount,
     loading,
     gradingAll,
     session,

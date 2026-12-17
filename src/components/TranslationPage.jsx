@@ -6,7 +6,7 @@ import { EXAM_DIFFICULTIES, getExamDifficulty } from "../lib/examLevels";
 export default function TranslationPage({ flow }) {
   const {
     level, setLevel, difficulty, setDifficulty, direction, setDirection,
-    topic, setTopic, requirement, setRequirement, count, setCount,
+    topic, setTopic, requirement, setRequirement,
     loading, gradingAll, session, generate, setAnswer, gradeOne, gradeAll,
     folders, selectedFolderIds, selectedFolders, vocabulary, toggleFolder,
   } = flow;
@@ -80,8 +80,8 @@ export default function TranslationPage({ flow }) {
           )}
           <p className="muted translation-hint" style={{ margin: 0 }}>
             {selectedFolders.length
-              ? `${vocabulary.length} thẻ từ sẽ được dùng để AI tạo câu.`
-              : "Chưa chọn thư mục nào; AI sẽ tạo câu theo yêu cầu bạn nhập."}
+              ? `${vocabulary.length} thẻ từ · AI sẽ chia ngẫu nhiên thành các câu, mỗi thẻ được kiểm tra đúng một lần. Không cần chọn số câu.`
+              : "Chưa chọn thư mục nào; hãy chọn thư mục có thẻ từ để AI tạo câu."}
           </p>
 
           <div className="card-test-config-title">Chiều dịch</div>
@@ -122,17 +122,6 @@ export default function TranslationPage({ flow }) {
                 ))}
               </select>
             </label>
-            <label className="translation-field translation-field-small">
-              <span>Số câu</span>
-              <input
-                className="table-test-select"
-                type="number"
-                min="1"
-                max="12"
-                value={count}
-                onChange={(e) => setCount(e.target.value)}
-              />
-            </label>
           </div>
 
           <label className="translation-field">
@@ -171,7 +160,7 @@ export default function TranslationPage({ flow }) {
               <div className="card-test-config-title" style={{ marginTop: 0 }}>Bài dịch của bạn</div>
               {session ? (
                 <p className="muted" style={{ margin: 0 }}>
-                  {session.items.length} câu · {session.level} · {getExamDifficulty(session.difficulty).label} · {session.direction === "vi-to-de" ? "Việt → Đức" : "Đức → Việt"}
+                  {session.totalCards || vocabulary.length} thẻ → {session.items.length} câu ngẫu nhiên · {session.level} · {getExamDifficulty(session.difficulty).label} · {session.direction === "vi-to-de" ? "Việt → Đức" : "Đức → Việt"}
                   {session.folderNames?.length ? ` · ${session.folderNames.join(", ")}` : ""}
                 </p>
               ) : (
@@ -197,6 +186,11 @@ export default function TranslationPage({ flow }) {
                       <div className="translation-source">
                         <span className="vocab-language">{sourceLabel}</span>
                         <p>{item.source}</p>
+                        {item.words?.length ? (
+                          <div className="translation-word-chips">
+                            {item.words.map((word) => <span key={word}>{word}</span>)}
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                     <label className="translation-field">

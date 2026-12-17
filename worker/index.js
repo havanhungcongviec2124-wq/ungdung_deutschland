@@ -799,7 +799,7 @@ async function callGemini(env, userInstruction, card, sentence, schema, maxToken
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: requestBody,
-          signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
+          signal: AbortSignal.timeout(limits.timeoutMs || GEMINI_REQUEST_TIMEOUT_MS),
         }
       );
     } catch (error) {
@@ -1034,13 +1034,29 @@ function normalizeTranslationDirection(value) {
   return value === "de-to-vi" ? "de-to-vi" : "vi-to-de";
 }
 
+function buildRandomVocabularyGroups(vocabulary) {
+  const shuffled = [...vocabulary];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const groups = [];
+  let index = 0;
+  while (index < shuffled.length) {
+    const remaining = shuffled.length - index;
+    const size = remaining <= 3 ? remaining : 1 + Math.floor(Math.random() * Math.min(3, remaining));
+    groups.push(shuffled.slice(index, index + size).map((entry) => entry.word));
+    index += size;
+  }
+  return groups;
+}
+
 async function translationGenerate(request, env) {
   const body = await parseAiRequest(request);
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
   const level = normalizeAiLevel(body?.level);
   const difficulty = normalizeExamDifficulty(body?.difficulty);
   const direction = normalizeTranslationDirection(body?.direction);
-  const count = Math.min(12, Math.max(1, Math.round(Number(body?.count) || 5)));
   const requirement = cleanText(body?.requirement, 800);
   const topic = cleanText(body?.topic, 200) || "chủ đề sinh hoạt hằng ngày";
   const seed = cleanText(body?.seed, 80) || String(Date.now());
@@ -1053,74 +1069,82 @@ async function translationGenerate(request, env) {
   if (!requirement) {
     return json({ error: "Hãy nhập yêu cầu bài học để AI tạo câu." }, 400);
   }
+  if (!vocabulary.length) {
+    return json({ error: "Hãy chọn ít nhất một thư mục có thẻ từ để AI tạo câu." }, 400);
+  }
 
   const sourceLanguage = direction === "vi-to-de" ? "tiếng Việt" : "tiếng Đức";
   const targetLanguage = direction === "vi-to-de" ? "tiếng Đức" : "tiếng Việt";
-  const cacheKey = await aiCacheKey("translation-generate", {
-    level,
-    difficulty,
-    direction,
-    count,
-    requirement,
-    topic,
-    vocabulary,
-  });
-  const cached = await readAiCache(env, cacheKey);
-  if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
   if (!(await allowAiRequest(request, env))) {
     return json({ error: "Gửi quá nhiều yêu cầu AI. Thử lại sau một phút." }, 429);
   }
 
+  // Random số thẻ trong mỗi câu, nhưng mỗi thẻ chỉ nằm đúng trong một nhóm.
+  const groups = buildRandomVocabularyGroups(vocabulary);
+  const vocabularyList = vocabulary
+    .map((entry) => `${entry.word} = ${entry.meaning}`)
+    .join("; ");
+  const groupList = groups.map((group, index) => `nhóm ${index + 1}: ${group.join(", ")}`).join(" | ");
+
   const instruction =
-    `Soạn ${count} câu ${sourceLanguage} rời rạc để người học dịch sang ${targetLanguage}. ` +
+    `Soạn đúng ${groups.length} câu ${sourceLanguage} rời rạc để người học dịch sang ${targetLanguage}. ` +
     `Trình độ tiếng Đức: ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
     `Chủ đề: ${topic}. Yêu cầu cụ thể của người học: ${requirement}. ` +
-    (vocabulary.length
-      ? `DANH SÁCH TỪ VỰNG ĐÃ CHỌN (${vocabulary.length} từ, định dạng word=tiếng Đức / meaning=tiếng Việt): ` +
-        vocabulary.map((entry) => `${entry.word} = ${entry.meaning}`).join("; ") + ". " +
-        "Hãy ưu tiên dùng các từ này vào câu một cách tự nhiên, mỗi câu nên có ít nhất một từ trong danh sách; " +
-        "không thêm từ ngoài danh sách nếu yêu cầu không nêu rõ. "
-      : "") +
-    "Mỗi câu phải khác nhau, tự nhiên, đúng ngữ pháp và sát yêu cầu; không lặp lại câu mẫu có bản quyền. " +
-    "item.id là tăng dần từ t1. source là câu cần dịch bằng đúng ngôn ngữ nguồn. " +
+    `Có đúng ${groups.length} item, item thứ nhất ứng với nhóm 1, item thứ hai ứng với nhóm 2, cứ thế theo thứ tự; id là t1, t2... ` +
+    `Mỗi item phải dùng TẤT CẢ các từ tiếng Đức trong nhóm của nó một cách tự nhiên; ` +
+    `không dùng từ của nhóm khác, không thêm từ tiếng Đức ngoài danh sách. ` +
+    `Mọi thẻ từ trong danh sách phải xuất hiện đúng một lần trong toàn bộ đề, không bỏ sót và không lặp lại. ` +
+    `Số thẻ trong mỗi câu là khác nhau theo từng nhóm, có câu một từ, có câu nhiều từ. ` +
+    `Các câu phải khác nhau, tự nhiên, đúng ngữ pháp và sát yêu cầu; không lặp lại câu mẫu có bản quyền. ` +
+    "source là câu cần dịch bằng đúng ngôn ngữ nguồn. " +
     "reference là bản dịch đúng, tự nhiên bằng đúng ngôn ngữ đích. " +
     "Nếu ngôn ngữ đích là tiếng Việt thì reference phải là tiếng Việt có dấu rõ ràng. " +
     "Nếu ngôn ngữ đích là tiếng Đức thì reference phải là tiếng Đức thuần túy, không lẫn tiếng Việt. " +
+    `DANH SÁCH TỪ (word = meaning): ${vocabularyList}. ` +
+    `CÁC NHÓM CẦN PHÂN BỔ: ${groupList}. ` +
     "Trả JSON thuần túy đúng schema, không markdown.";
-  const vocabularyList = vocabulary.map((entry) => `${entry.word} = ${entry.meaning}`).join("; ");
   const payload = {
     level,
     difficulty,
     direction,
-    count,
+    questionCount: groups.length,
     topic,
     requirement,
     word: topic,
-    note: `seed=${seed}; vocab=${vocabulary.length}`,
+    note: `seed=${seed}; groups=${groups.length}`,
   };
-  const result = await callAi(
-    env,
-    instruction + (vocabularyList ? `\n\nDanh sách từ (đầy đủ): ${vocabularyList}` : ""),
-    payload,
-    undefined,
-    TRANSLATION_GENERATE_SCHEMA,
-    2048
-  );
+  const maxTokens = Math.min(8192, Math.max(4096, groups.length * 240));
+  const callOptions = { timeoutMs: 60000 };
+  let result = await callAi(env, instruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
   if (result instanceof Response) return result;
 
-  const items = (Array.isArray(result.items) ? result.items : [])
-    .map((item, index) => ({
-      id: cleanText(item?.id, 30) || `t${index + 1}`,
-      source: cleanText(item?.source, 400),
-      reference: cleanText(item?.reference, 400),
-    }))
-    .filter((item) => item.source && item.reference)
-    .slice(0, count);
-  if (!items.length) {
-    return json({ error: "AI chưa tạo được câu dịch. Hãy thử lại." }, 502);
+  const normalizeItems = (value) =>
+    (Array.isArray(value?.items) ? value.items : [])
+      .map((item, index) => ({
+        id: cleanText(item?.id, 30) || `t${index + 1}`,
+        source: cleanText(item?.source, 500),
+        reference: cleanText(item?.reference, 500),
+      }))
+      .filter((item) => item.source && item.reference)
+      .slice(0, groups.length);
+  let items = normalizeItems(result);
+  if (items.length !== groups.length) {
+    const retryInstruction =
+      instruction + ` QUAN TRỌNG: bạn đã trả chưa đủ ${groups.length} item. Hãy trả đúng ${groups.length} item, không bỏ sót nhóm nào.`;
+    const retry = await callAi(env, retryInstruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
+    if (!(retry instanceof Response)) items = normalizeItems(retry);
   }
-  const responseBody = { level, difficulty, direction, items };
-  await writeAiCache(env, cacheKey, responseBody);
+  if (items.length !== groups.length) {
+    return json({ error: "AI chưa tạo đủ câu theo số nhóm từ. Hãy thử lại." }, 502);
+  }
+  const responseBody = {
+    level,
+    difficulty,
+    direction,
+    totalCards: vocabulary.length,
+    questionCount: groups.length,
+    items: items.map((item, index) => ({ ...item, words: groups[index] })),
+  };
   return json(responseBody, 200, { "x-ai-cache": "miss" });
 }
 
