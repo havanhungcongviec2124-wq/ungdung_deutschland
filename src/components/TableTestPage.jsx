@@ -111,4 +111,3 @@ export default function TableTestPage({ flow, folderName }) {
     </section>
   );
 }
-JS

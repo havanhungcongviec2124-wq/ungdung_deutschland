@@ -64,4 +64,3 @@ export default function TableTestSetupModal({ flow, onBack, onClose }) {
     </Modal>
   );
 }
-JS
