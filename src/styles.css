@@ -148,6 +148,31 @@ button { cursor: pointer; }
 .table-test-bad small { color: #6f5a5a; font-weight: 600; font-size: 14px; }
 .table-test-table tr.is-correct td { background: #f6fcf8; }
 .table-test-table tr.is-wrong td { background: #fff9f9; }
+.table-test-sentence-cell { min-width: 320px; }
+.table-test-sentence-wrap { display: grid; gap: 8px; }
+.table-test-sentence-word { font-size: 13px; color: #6a7786; }
+.table-test-sentence-input {
+  width: 100%;
+  min-height: 56px;
+  border: 1px solid #d7e1ec;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 15px;
+  background: #fff;
+  color: #1f2d3d;
+  resize: vertical;
+  font-family: inherit;
+}
+.table-test-sentence-input:focus { outline: 2px solid #dbe8ff; border-color: #6f93f2; }
+.table-test-sentence-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.table-test-stale { font-size: 13px; }
+.table-test-grade-error { color: #d65b5b; font-size: 14px; }
+.table-test-grade { border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.table-test-grade p { margin: 6px 0 0; color: #445466; line-height: 1.45; }
+.table-test-grade.ok { background: #f3fbf6; border: 1px solid #d7efe1; }
+.table-test-grade.bad { background: #fff8f8; border: 1px solid #f1dada; }
+.table-test-bad-inline { display: inline-flex; align-items: center; gap: 8px; color: #d65b5b; font-weight: 700; }
+
 @media (max-width: 720px) {
   .table-test-direction-grid { grid-template-columns: 1fr; }
 }

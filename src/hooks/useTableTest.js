@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { shuffle } from "../lib/appData";
+import { checkSentence, readSavedAiLevel, normalizeAiLevel } from "../lib/aiSentence";
 
 function normalizeValue(value) {
   return String(value || "")
@@ -29,6 +30,7 @@ export function useTableTest({ library, toast, setModal, setView }) {
   const [folderId, setFolderId] = useState(library.activeFolder || "all");
   const [direction, setDirection] = useState("vi-to-de");
   const [session, setSession] = useState(null);
+  const [sentenceLevel] = useState(() => normalizeAiLevel(readSavedAiLevel()));
 
   const folders = useMemo(
     () => [{ id: "all", name: "Tất cả thư mục" }, ...library.folders],
@@ -59,6 +61,8 @@ export function useTableTest({ library, toast, setModal, setView }) {
       direction,
       cards: shuffle(cards),
       answers: {},
+      sentences: {},
+      sentenceGrades: {},
       checked: false,
       startedAt: Date.now(),
     });
@@ -73,13 +77,56 @@ export function useTableTest({ library, toast, setModal, setView }) {
     });
   }
 
+  function setSentence(cardId, value) {
+    setSession((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        sentences: { ...current.sentences, [cardId]: value },
+        sentenceGrades: { ...current.sentenceGrades, [cardId]: { ...(current.sentenceGrades?.[cardId] || {}), stale: true } },
+      };
+    });
+  }
+
+  async function gradeSentence(card) {
+    const cardId = card.id;
+    let sentence = "";
+    setSession((prev) => {
+      sentence = String(prev?.sentences?.[cardId] || "").trim();
+      if (!prev) return prev;
+      if (!sentence) return prev;
+      return {
+        ...prev,
+        sentenceGrades: { ...prev.sentenceGrades, [cardId]: { loading: true } },
+      };
+    });
+    if (!sentence) {
+      toast("Hãy nhập câu tiếng Đức trước khi chấm.");
+      return;
+    }
+    try {
+      const result = await checkSentence(card, sentence, sentenceLevel);
+      setSession((prev) => prev ? ({
+        ...prev,
+        sentenceGrades: { ...prev.sentenceGrades, [cardId]: { ...result, loading: false, stale: false } },
+      }) : prev);
+    } catch (error) {
+      setSession((prev) => prev ? ({
+        ...prev,
+        sentenceGrades: { ...prev.sentenceGrades, [cardId]: { error: error.message || "Không chấm được câu.", loading: false } },
+      }) : prev);
+    }
+  }
+
   function check() {
     setSession((current) => (current ? { ...current, checked: true } : current));
   }
 
   function resetAnswers() {
     setSession((current) =>
-      current ? { ...current, answers: {}, checked: false, startedAt: Date.now() } : current
+      current
+        ? { ...current, answers: {}, sentences: {}, sentenceGrades: {}, checked: false, startedAt: Date.now() }
+        : current
     );
   }
 
@@ -109,6 +156,8 @@ export function useTableTest({ library, toast, setModal, setView }) {
     openSetup,
     start,
     setAnswer,
+    setSentence,
+    gradeSentence,
     check,
     resetAnswers,
     exit,
