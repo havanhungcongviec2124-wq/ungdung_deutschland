@@ -39,6 +39,7 @@ export function generateTranslationExercises({
   count = 5,
   topic = "",
   requirement = "",
+  vocabulary = [],
 }) {
   return post("/api/translation/generate", {
     level,
@@ -47,6 +48,7 @@ export function generateTranslationExercises({
     count,
     topic,
     requirement,
+    vocabulary,
     seed: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
   });
 }

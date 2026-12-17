@@ -1,9 +1,28 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { readSavedAiLevel, normalizeAiLevel, saveAiLevel } from "../lib/aiSentence";
 import { DEFAULT_EXAM_DIFFICULTY } from "../lib/examLevels";
 import { checkTranslation, generateTranslationExercises } from "../lib/aiTranslation";
 
-export function useTranslationPractice({ toast, setView }) {
+function buildVocabularyContext(cards, limit = 28) {
+  const picked = [];
+  const seen = new Set();
+  for (const card of cards) {
+    const word = String(card?.front || "").trim();
+    const meaning = String(card?.back || "").trim();
+    if (!word || !meaning) continue;
+    const key = word.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    picked.push({ word, meaning });
+    if (picked.length >= limit) break;
+  }
+  return picked;
+}
+
+export function useTranslationPractice({ library, toast, setView }) {
+  const [selectedFolderIds, setSelectedFolderIds] = useState(() => {
+    return library?.activeFolder ? [library.activeFolder] : [];
+  });
   const [level, setLevelState] = useState(() => normalizeAiLevel(readSavedAiLevel()));
   const [difficulty, setDifficulty] = useState(DEFAULT_EXAM_DIFFICULTY);
   const [direction, setDirection] = useState("vi-to-de");
@@ -15,6 +34,22 @@ export function useTranslationPractice({ toast, setView }) {
   const [session, setSession] = useState(null);
   const sessionRef = useRef(null);
   sessionRef.current = session;
+
+  const folders = library?.folders || [];
+  const selectedFolders = useMemo(
+    () => folders.filter((folder) => selectedFolderIds.includes(folder.id)),
+    [folders, selectedFolderIds]
+  );
+  const vocabulary = useMemo(() => {
+    const cards = (library?.cards || []).filter((card) => selectedFolderIds.includes(card.folder_id));
+    return buildVocabularyContext(cards);
+  }, [library, selectedFolderIds]);
+
+  function toggleFolder(folderId) {
+    setSelectedFolderIds((prev) =>
+      prev.includes(folderId) ? prev.filter((id) => id !== folderId) : [...prev, folderId]
+    );
+  }
 
   function setLevel(value) {
     const next = normalizeAiLevel(value);
@@ -38,6 +73,7 @@ export function useTranslationPractice({ toast, setView }) {
         count: amount,
         topic: topic.trim(),
         requirement: text,
+        vocabulary,
       });
       const items = (result.items || []).map((item) => ({
         ...item,
@@ -50,6 +86,8 @@ export function useTranslationPractice({ toast, setView }) {
         direction,
         topic: topic.trim(),
         requirement: text,
+        folderNames: selectedFolders.map((folder) => folder.name),
+        vocabulary,
         items,
         createdAt: Date.now(),
       });
@@ -128,6 +166,11 @@ export function useTranslationPractice({ toast, setView }) {
   }
 
   return {
+    folders,
+    selectedFolderIds,
+    selectedFolders,
+    vocabulary,
+    toggleFolder,
     level,
     setLevel,
     difficulty,

@@ -187,6 +187,25 @@ button { cursor: pointer; }
 .translation-layout { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .translation-panel { background: #fff; border: 1px solid #e3e9f2; border-radius: 20px; padding: 22px; display: grid; gap: 14px; }
 .translation-config-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px; gap: 12px; }
+.translation-folder-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.translation-folder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #dce4ee;
+  background: #fff;
+  color: #45566a;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.translation-folder-chip:hover { border-color: #a9bde6; }
+.translation-folder-chip.active { border-color: #6f93f2; background: #eef4ff; color: #2f4d95; font-weight: 700; }
+.translation-folder-dot { width: 10px; height: 10px; border-radius: 999px; flex-shrink: 0; }
+.translation-folder-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.translation-folder-check { font-size: 16px; line-height: 1; }
+.translation-hint { font-size: 13px; }
 .translation-field { display: grid; gap: 8px; }
 .translation-field > span { font-size: 14px; font-weight: 700; color: #526174; }
 .translation-field-small { max-width: 120px; }

@@ -64,7 +64,7 @@ export default function App() {
   const study = useStudy({ library, toast, setModal, setView });
   const cardTest = useCardTest({ library, toast, setModal, setView });
   const tableTest = useTableTest({ library, toast, setModal, setView });
-  const translation = useTranslationPractice({ toast, setView });
+  const translation = useTranslationPractice({ library, toast, setView });
   const importFlow = useImport({ library, toast, setNotice, setModal, setView });
   const speaking = useSpeaking();
   const scheduleSpeaking = useScheduleSpeaking();

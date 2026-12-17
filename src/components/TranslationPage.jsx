@@ -7,6 +7,7 @@ export default function TranslationPage({ flow }) {
     level, setLevel, difficulty, setDifficulty, direction, setDirection,
     topic, setTopic, requirement, setRequirement, count, setCount,
     loading, gradingAll, session, generate, setAnswer, gradeOne, gradeAll,
+    folders, selectedFolderIds, selectedFolders, vocabulary, toggleFolder,
   } = flow;
 
   const sourceLabel = direction === "vi-to-de" ? "Tiếng Việt" : "Tiếng Đức";
@@ -24,6 +25,35 @@ export default function TranslationPage({ flow }) {
 
       <div className="translation-layout">
         <div className="translation-panel">
+          <div className="card-test-config-title">Thư mục từ vựng (chọn 1 hoặc nhiều)</div>
+          {folders.length ? (
+            <div className="translation-folder-grid">
+              {folders.map((folder) => {
+                const active = selectedFolderIds.includes(folder.id);
+                return (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    className={`translation-folder-chip ${active ? "active" : ""}`}
+                    onClick={() => toggleFolder(folder.id)}
+                    aria-pressed={active}
+                  >
+                    <span className="translation-folder-dot" style={{ background: folder.color || "#6f93f2" }} />
+                    <span className="translation-folder-name">{folder.name}</span>
+                    <span className="translation-folder-check">{active ? "✓" : "+"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="muted" style={{ margin: 0 }}>Chưa có thư mục từ vựng. Bạn vẫn có thể nhập yêu cầu để AI tạo câu.</p>
+          )}
+          <p className="muted translation-hint" style={{ margin: 0 }}>
+            {selectedFolders.length
+              ? `Đã chọn ${selectedFolders.length} thư mục · ${vocabulary.length} từ sẽ được ưu tiên tạo câu${vocabulary.length === 28 ? " (tối đa 28 từ)" : ""}.`
+              : "Chưa chọn thư mục nào; AI sẽ tạo câu theo yêu cầu bạn nhập."}
+          </p>
+
           <div className="card-test-config-title">Chiều dịch</div>
           <div className="table-test-direction-grid">
             <button
@@ -112,6 +142,7 @@ export default function TranslationPage({ flow }) {
               {session ? (
                 <p className="muted" style={{ margin: 0 }}>
                   {session.items.length} câu · {session.level} · {getExamDifficulty(session.difficulty).label} · {session.direction === "vi-to-de" ? "Việt → Đức" : "Đức → Việt"}
+                  {session.folderNames?.length ? ` · ${session.folderNames.join(", ")}` : ""}
                 </p>
               ) : (
                 <p className="muted" style={{ margin: 0 }}>Chưa có câu nào. Nhập yêu cầu rồi bấm “AI tạo câu để dịch”.</p>

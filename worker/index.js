@@ -1044,6 +1044,13 @@ async function translationGenerate(request, env) {
   const requirement = cleanText(body?.requirement, 800);
   const topic = cleanText(body?.topic, 200) || "chủ đề sinh hoạt hằng ngày";
   const seed = cleanText(body?.seed, 80) || String(Date.now());
+  const vocabulary = (Array.isArray(body?.vocabulary) ? body.vocabulary : [])
+    .map((entry) => ({
+      word: cleanText(entry?.word, 120),
+      meaning: cleanText(entry?.meaning, 200),
+    }))
+    .filter((entry) => entry.word && entry.meaning)
+    .slice(0, 28);
   if (!requirement) {
     return json({ error: "Hãy nhập yêu cầu bài học để AI tạo câu." }, 400);
   }
@@ -1057,6 +1064,7 @@ async function translationGenerate(request, env) {
     count,
     requirement,
     topic,
+    vocabulary,
   });
   const cached = await readAiCache(env, cacheKey);
   if (cached) return json(cached, 200, { "x-ai-cache": "hit" });
@@ -1068,6 +1076,12 @@ async function translationGenerate(request, env) {
     `Soạn ${count} câu ${sourceLanguage} rời rạc để người học dịch sang ${targetLanguage}. ` +
     `Trình độ tiếng Đức: ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
     `Chủ đề: ${topic}. Yêu cầu cụ thể của người học: ${requirement}. ` +
+    (vocabulary.length
+      ? `DANH SÁCH TỪ VỰNG ĐÃ CHỌN (${vocabulary.length} từ, định dạng word=tiếng Đức / meaning=tiếng Việt): ` +
+        vocabulary.map((entry) => `${entry.word} = ${entry.meaning}`).join("; ") + ". " +
+        "Hãy ưu tiên dùng các từ này vào câu một cách tự nhiên, mỗi câu nên có ít nhất một từ trong danh sách; " +
+        "không thêm từ ngoài danh sách nếu yêu cầu không nêu rõ. "
+      : "") +
     "Mỗi câu phải khác nhau, tự nhiên, đúng ngữ pháp và sát yêu cầu; không lặp lại câu mẫu có bản quyền. " +
     "item.id là tăng dần từ t1. source là câu cần dịch bằng đúng ngôn ngữ nguồn. " +
     "reference là bản dịch đúng, tự nhiên bằng đúng ngôn ngữ đích. " +
@@ -1081,6 +1095,7 @@ async function translationGenerate(request, env) {
     count,
     topic,
     requirement,
+    vocabulary,
     word: topic,
     note: `seed=${seed}`,
   };
