@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BookOpen, CalendarClock, CheckCircle2, GraduationCap, Layers3, Link2, Mic, PenLine, Upload } from "lucide-react";
+import { BookOpen, CalendarClock, CheckCircle2, GraduationCap, Layers3, Link2, Mic, PenLine, Table2, Upload } from "lucide-react";
 import AppContent from "./components/AppContent";
 import AppModals from "./components/AppModals";
 import AppShell from "./components/AppShell";
@@ -22,6 +22,7 @@ const NAV_ITEMS = [
   { id: "home", label: "Tổng quan", icon: Layers3 },
   { id: "cards", label: "Thẻ từ vựng", icon: BookOpen },
   { id: "speaking", label: "Luyện nói", icon: Mic },
+  { id: "table-test", label: "Kiểm tra dạng bảng", icon: Table2 },
   { id: "schedule-speaking", label: "Thống nhất lịch trình", icon: CalendarClock },
   { id: "writing", label: "Luyện viết SMS và Thư", icon: PenLine },
   { id: "test", label: "Làm bài Test", icon: GraduationCap },
@@ -31,7 +32,7 @@ const NAV_ITEMS = [
 
 const VIEW_KEY = "wortkarte.view.v1";
 
-const EXTRA_VIEWS = new Set(["card-test", "table-test"]);
+const EXTRA_VIEWS = new Set(["card-test"]);
 
 function readView() {
   try {
@@ -118,6 +119,12 @@ export default function App() {
         navItems={NAV_ITEMS.map((item) => ({
           ...item,
           onSelect: () => {
+            if (item.id === "table-test") {
+              setView("table-test");
+              tableTest.openSetup();
+              setMobileNav(false);
+              return;
+            }
             setView(item.id);
             setMobileNav(false);
           },

@@ -1,7 +1,7 @@
-import { ArrowLeft, Play, Table2 } from "lucide-react";
+import { Play } from "lucide-react";
 import Modal from "../Modal";
 
-export default function TableTestSetupModal({ flow, onBack, onClose }) {
+export default function TableTestSetupModal({ flow, onClose }) {
   const count = flow.sourceCards.length;
   const canStart = count > 0;
 
@@ -52,9 +52,6 @@ export default function TableTestSetupModal({ flow, onBack, onClose }) {
         </div>
 
         <div className="card-test-setup-actions">
-          <button type="button" className="btn-secondary" onClick={onBack}>
-            <ArrowLeft size={16} /> Quay lại
-          </button>
           <button type="button" className="btn-primary" disabled={!canStart} onClick={flow.start}>
             <Play size={16} /> Bắt đầu
           </button>

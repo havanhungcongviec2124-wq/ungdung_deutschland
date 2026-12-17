@@ -98,7 +98,6 @@ export default function AppModals({
       {modal === "table-test-setup" && tableTest && (
         <TableTestSetupModal
           flow={tableTest}
-          onBack={() => setModal("study")}
           onClose={close}
         />
       )}

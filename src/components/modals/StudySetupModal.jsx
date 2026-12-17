@@ -11,7 +11,6 @@ export default function StudySetupModal({
   onOpenSentenceLevel,
   onOpenQuestionLevel,
   onOpenGuidedSetup,
-  onOpenTableTest,
   onClose,
 }) {
   return (
@@ -76,12 +75,6 @@ export default function StudySetupModal({
           <strong>Hỏi – đáp với AI</strong>
           <span>
             AI tạo câu hỏi từ mỗi thẻ; bạn đọc hoặc chỉ nghe rồi gõ câu trả lời tiếng Đức, AI chấm đúng trình độ.
-          </span>
-        </button>
-        <button className="study-mode-option" onClick={onOpenTableTest}>
-          <strong>Kiểm tra theo dạng bảng</strong>
-          <span>
-            Chọn thư mục và chiều kiểm tra Đức → Việt hoặc Việt → Đức, rồi điền đáp án vào bảng.
           </span>
         </button>
       </div>

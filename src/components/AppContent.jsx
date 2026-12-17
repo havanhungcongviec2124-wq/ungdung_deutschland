@@ -194,10 +194,27 @@ export default function AppContent({
       )}
 
       {view === "table-test" && tableTest && (
-        <TableTestPage
-          flow={tableTest}
-          folderName={tableTest.session?.folderName || library.currentFolder?.name || "Tất cả thư mục"}
-        />
+        tableTest.session ? (
+          <TableTestPage
+            flow={tableTest}
+            folderName={tableTest.session?.folderName || library.currentFolder?.name || "Tất cả thư mục"}
+          />
+        ) : (
+          <section className="card-test-page">
+            <div className="page-heading">
+              <div>
+                <div className="eyebrow">KIỂM TRA DẠNG BẢNG</div>
+                <h1>Kiểm tra dạng bảng</h1>
+                <p>Chọn thư mục và chiều kiểm tra Đức → Việt hoặc Việt → Đức để bắt đầu.</p>
+              </div>
+              <div className="heading-actions">
+                <button type="button" className="btn-primary" onClick={tableTest.openSetup}>
+                  Bắt đầu thiết lập
+                </button>
+              </div>
+            </div>
+          </section>
+        )
       )}
 
       {view === "study" && currentCard && (
