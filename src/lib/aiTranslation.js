@@ -36,6 +36,7 @@ export function generateTranslationExercises({
   level,
   difficulty = DEFAULT_EXAM_DIFFICULTY,
   direction = "vi-to-de",
+  topic = "",
   requirement = "",
   vocabulary = [],
 }) {
