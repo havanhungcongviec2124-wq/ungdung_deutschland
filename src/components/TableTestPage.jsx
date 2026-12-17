@@ -46,17 +46,32 @@ export default function TableTestPage({ flow, folderName }) {
         </div>
       </div>
 
-      {session.checked && (
-        <div className="table-test-result">
-          <strong>
-            Kết quả: {result.correct}/{result.total}
-          </strong>
-          <span className="muted">
-            {" "}
-            ({result.total ? Math.round((result.correct / result.total) * 100) : 0}% đúng)
-          </span>
+      <div className="table-test-toolbar">
+        <div className="table-test-toolbar-left">
+          {session.checked ? (
+            <div className="table-test-result inline">
+              <strong>
+                Kết quả: {result.correct}/{result.total}
+              </strong>
+              <span className="muted">
+                {" "}
+                ({result.total ? Math.round((result.correct / result.total) * 100) : 0}% đúng)
+              </span>
+            </div>
+          ) : (
+            <span className="muted">Bạn có thể điền rồi bấm “AI chấm tất cả câu”.</span>
+          )}
         </div>
-      )}
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={flow.gradeAllSentences}
+          disabled={session.gradingAll}
+        >
+          {session.gradingAll ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+          {session.gradingAll ? "AI đang chấm..." : "AI chấm tất cả câu"}
+        </button>
+      </div>
 
       <div className="table-test-wrap">
         <table className="table-test-table">
