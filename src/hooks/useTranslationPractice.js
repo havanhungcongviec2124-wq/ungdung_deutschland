@@ -18,6 +18,40 @@ function buildVocabularyContext(cards) {
   return picked;
 }
 
+function buildFallbackItems(vocabulary, direction) {
+  const pool = [...vocabulary];
+  for (let i = pool.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const groups = [];
+  let index = 0;
+  while (index < pool.length) {
+    const remaining = pool.length - index;
+    const size = remaining === 1 ? 1 : 1 + Math.floor(Math.random() * Math.min(2, remaining));
+    groups.push(pool.slice(index, index + size));
+    index += size;
+  }
+  return groups.map((group, position) => {
+    const words = group.map((entry) => entry.word);
+    const meanings = group.map((entry) => entry.meaning);
+    if (direction === "vi-to-de") {
+      return {
+        id: `f${position + 1}`,
+        source: `Tôi muốn nói về ${meanings.join(" và ")}.`,
+        reference: words.map((word) => `Ich verwende das Wort "${word}".`).join(" "),
+        words,
+      };
+    }
+    return {
+      id: `f${position + 1}`,
+      source: words.map((word) => `Das Wort "${word}" ist wichtig.`).join(" "),
+      reference: `Tôi muốn nói về ${meanings.join(" và ")}.`,
+      words,
+    };
+  });
+}
+
 export function useTranslationPractice({ library, toast, setView }) {
   const [selectedFolderIds, setSelectedFolderIds] = useState(() => {
     return library?.activeFolder ? [library.activeFolder] : [];
@@ -97,7 +131,21 @@ export function useTranslationPractice({ library, toast, setView }) {
     } catch (error) {
       const message = error.message || "Không tạo được câu dịch.";
       setError(message);
-      toast(message);
+      toast(`${message} Đã tạo bài dự phòng từ các thẻ từ.`);
+      setSession({
+        level,
+        difficulty,
+        direction,
+        topic: topic.trim(),
+        requirement: text,
+        folderNames: selectedFolders.map((folder) => folder.name),
+        vocabulary,
+        totalCards: vocabulary.length,
+        fallback: true,
+        items: buildFallbackItems(vocabulary, direction).map((item) => ({ ...item, answer: "", grade: null })),
+        createdAt: Date.now(),
+      });
+      setView("translation");
     } finally {
       setLoading(false);
     }

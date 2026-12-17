@@ -2,7 +2,7 @@ import { getApiOrigin } from "./folderSharing";
 import { DEFAULT_EXAM_DIFFICULTY } from "./examLevels";
 import { isMeaninglessInput, MEANINGLESS_FEEDBACK } from "./textQuality";
 
-const TRANSLATION_TIMEOUT_MS = 60000;
+const TRANSLATION_TIMEOUT_MS = 30000;
 
 async function post(path, payload, timeoutMs = TRANSLATION_TIMEOUT_MS) {
   const controller = new AbortController();

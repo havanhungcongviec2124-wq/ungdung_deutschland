@@ -170,16 +170,25 @@ export default function TranslationPage({ flow }) {
                 <p className="muted" style={{ margin: 0 }}>
                   {session.totalCards || vocabulary.length} thẻ → {session.items.length} câu ngẫu nhiên · {session.level} · {getExamDifficulty(session.difficulty).label} · {session.direction === "vi-to-de" ? "Việt → Đức" : "Đức → Việt"}
                   {session.folderNames?.length ? ` · ${session.folderNames.join(", ")}` : ""}
+                  {session.fallback ? " · bài dự phòng" : ""}
                 </p>
               ) : (
                 <p className="muted" style={{ margin: 0 }}>Chưa có câu nào. Nhập yêu cầu rồi bấm “AI tạo câu để dịch”.</p>
               )}
             </div>
             {session?.items?.length ? (
-              <button type="button" className="btn-primary" onClick={gradeAll} disabled={gradingAll}>
-                {gradingAll ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
-                {gradingAll ? "AI đang chấm..." : "AI chấm tất cả"}
-              </button>
+              <div className="translation-result-actions">
+                {session.fallback && (
+                  <button type="button" className="btn-secondary" onClick={generate} disabled={loading}>
+                    {loading ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />}
+                    Thử lại với AI
+                  </button>
+                )}
+                <button type="button" className="btn-primary" onClick={gradeAll} disabled={gradingAll}>
+                  {gradingAll ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
+                  {gradingAll ? "AI đang chấm..." : "AI chấm tất cả"}
+                </button>
+              </div>
             ) : null}
           </div>
 

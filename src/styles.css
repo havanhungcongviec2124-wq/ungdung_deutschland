@@ -258,6 +258,7 @@ button { cursor: pointer; }
 }
 .translation-textarea:focus { outline: 2px solid #dbe8ff; border-color: #6f93f2; }
 .translation-result-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.translation-result-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .translation-list { display: grid; gap: 14px; }
 .translation-item { border: 1px solid #e7edf4; border-radius: 16px; padding: 16px; display: grid; gap: 12px; background: #fbfcfe; }
 .translation-item-head { display: flex; gap: 14px; align-items: flex-start; }
