@@ -6,7 +6,7 @@ const TRANSLATION_TIMEOUT_MS = 30000;
 
 async function post(path, payload, timeoutMs = TRANSLATION_TIMEOUT_MS) {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const timer = timeoutMs > 0 ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
   let response;
   try {
     response = await fetch(`${getApiOrigin()}${path}`, {
@@ -19,7 +19,7 @@ async function post(path, payload, timeoutMs = TRANSLATION_TIMEOUT_MS) {
     if (error?.name === "AbortError") throw new Error("AI phản hồi quá lâu. Hãy thử lại.");
     throw new Error("Không kết nối được dịch vụ AI. Hãy kiểm tra kết nối Internet.");
   } finally {
-    window.clearTimeout(timer);
+    if (timer) window.clearTimeout(timer);
   }
   const raw = await response.text();
   let body;
@@ -40,6 +40,7 @@ export function generateTranslationExercises({
   requirement = "",
   vocabulary = [],
 }) {
+  // Tạo câu có thể mất vài phút: không đặt giới hạn thời gian ở client.
   return post("/api/translation/generate", {
     level,
     difficulty,
@@ -48,7 +49,7 @@ export function generateTranslationExercises({
     requirement,
     vocabulary,
     seed: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  });
+  }, 0);
 }
 
 export function checkTranslation({ level, difficulty, direction, source, answer, reference }) {

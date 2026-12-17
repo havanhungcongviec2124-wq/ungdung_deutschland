@@ -154,7 +154,7 @@ export default function TranslationPage({ flow }) {
           </div>
           {loading && (
             <p className="muted translation-hint" style={{ margin: 0 }}>
-              Đang chờ AI... Nếu quá 1 phút, ứng dụng sẽ báo lỗi để bạn thử lại.
+              Đang chờ AI tạo câu... Bạn cứ đợi, không có giới hạn thời gian.
             </p>
           )}
           {error && !loading && (

@@ -811,7 +811,10 @@ async function callGemini(env, userInstruction, card, sentence, schema, maxToken
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
           body: requestBody,
-          signal: AbortSignal.timeout(limits.timeoutMs || GEMINI_REQUEST_TIMEOUT_MS),
+          signal:
+            limits.timeoutMs === 0
+              ? undefined
+              : AbortSignal.timeout(limits.timeoutMs || GEMINI_REQUEST_TIMEOUT_MS),
         }
       );
     } catch (error) {
@@ -1046,6 +1049,24 @@ function normalizeTranslationDirection(value) {
   return value === "de-to-vi" ? "de-to-vi" : "vi-to-de";
 }
 
+function buildFallbackGroupItems(groups, direction, fromIndex = 0) {
+  return groups.slice(fromIndex).map((group, offset) => {
+    const index = fromIndex + offset;
+    if (direction === "vi-to-de") {
+      return {
+        id: `t${index + 1}`,
+        source: `Tôi muốn nói về ${group.join("; ")}.`,
+        reference: group.map((word) => `Ich verwende das Wort "${word}".`).join(" "),
+      };
+    }
+    return {
+      id: `t${index + 1}`,
+      source: group.map((word) => `Das Wort "${word}" ist wichtig.`).join(" "),
+      reference: `Tôi muốn nói về ${group.join("; ")}.`,
+    };
+  });
+}
+
 function buildRandomVocabularyGroups(vocabulary) {
   const shuffled = [...vocabulary];
   for (let i = shuffled.length - 1; i > 0; i -= 1) {
@@ -1163,7 +1184,7 @@ async function translationGenerate(request, env) {
     note: `seed=${seed}; groups=${groups.length}`,
   };
   const maxTokens = Math.min(8192, Math.max(4096, groups.length * 240));
-  const callOptions = { timeoutMs: 60000 };
+  const callOptions = { timeoutMs: 0 };
   let result = await callTranslationAi(env, instruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
   if (result instanceof Response) return result;
 
@@ -1178,7 +1199,7 @@ async function translationGenerate(request, env) {
       .slice(0, groups.length);
   let items = normalizeItems(result);
   let missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
-  for (let attempt = 0; attempt < 2 && (items.length !== groups.length || missing.length); attempt += 1) {
+  for (let attempt = 0; attempt < 5 && (items.length !== groups.length || missing.length); attempt += 1) {
     const problems = [];
     if (items.length !== groups.length) {
       problems.push(`bạn đã trả ${items.length} item, cần đúng ${groups.length} item`);
@@ -1195,11 +1216,10 @@ async function translationGenerate(request, env) {
     items = normalizeItems(retry);
     missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
   }
-  if (items.length !== groups.length) {
-    return json({ error: "AI chưa tạo đủ câu theo số nhóm từ. Hãy thử lại." }, 502);
-  }
-  if (missing.length) {
-    return json({ error: "AI chưa dùng hết từ vựng trong câu. Hãy thử lại." }, 502);
+  // AI vẫn thiếu sót sau nhiều lượt: tự lấp phần còn lại bằng câu dự phòng
+  // để bài luôn đủ số nhóm từ, không bắt người học bấm lại.
+  if (items.length < groups.length) {
+    items = items.concat(buildFallbackGroupItems(groups, direction, items.length));
   }
   const responseBody = {
     level,
