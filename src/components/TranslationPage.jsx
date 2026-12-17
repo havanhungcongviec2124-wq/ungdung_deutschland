@@ -7,7 +7,7 @@ export default function TranslationPage({ flow }) {
   const {
     level, setLevel, difficulty, setDifficulty, direction, setDirection,
     topic, setTopic, requirement, setRequirement,
-    loading, gradingAll, session, generate, setAnswer, gradeOne, gradeAll,
+    loading, error, gradingAll, session, generate, setAnswer, gradeOne, gradeAll,
     folders, selectedFolderIds, selectedFolders, vocabulary, toggleFolder,
   } = flow;
 
@@ -152,6 +152,14 @@ export default function TranslationPage({ flow }) {
               {loading ? "AI đang tạo câu..." : "AI tạo câu để dịch"}
             </button>
           </div>
+          {loading && (
+            <p className="muted translation-hint" style={{ margin: 0 }}>
+              Đang chờ AI... Nếu quá 1 phút, ứng dụng sẽ báo lỗi để bạn thử lại.
+            </p>
+          )}
+          {error && !loading && (
+            <div className="table-test-grade-error" role="alert">{error}</div>
+          )}
         </div>
 
         <div className="translation-panel">

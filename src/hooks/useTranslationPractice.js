@@ -28,6 +28,7 @@ export function useTranslationPractice({ library, toast, setView }) {
   const [topic, setTopic] = useState("");
   const [requirement, setRequirement] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
   const [gradingAll, setGradingAll] = useState(false);
   const [session, setSession] = useState(null);
   const sessionRef = useRef(null);
@@ -65,6 +66,7 @@ export function useTranslationPractice({ library, toast, setView }) {
       toast("Hãy chọn ít nhất một thư mục có thẻ từ.");
       return;
     }
+    setError("");
     setLoading(true);
     try {
       const result = await generateTranslationExercises({
@@ -93,7 +95,9 @@ export function useTranslationPractice({ library, toast, setView }) {
       });
       setView("translation");
     } catch (error) {
-      toast(error.message || "Không tạo được câu dịch.");
+      const message = error.message || "Không tạo được câu dịch.";
+      setError(message);
+      toast(message);
     } finally {
       setLoading(false);
     }
@@ -182,6 +186,7 @@ export function useTranslationPractice({ library, toast, setView }) {
     requirement,
     setRequirement,
     loading,
+    error,
     gradingAll,
     session,
     generate,
