@@ -1051,6 +1051,39 @@ function buildRandomVocabularyGroups(vocabulary) {
   return groups;
 }
 
+function normalizeGermanVocabulary(word) {
+  return String(word || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^(der|die|das|den|dem|des|ein|eine|einen|einem|einer)\s+/u, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+function usesVocabularyWord(text, word) {
+  const tokens = normalizeGermanVocabulary(word).split(/\s+/).filter(Boolean);
+  if (!tokens.length) return true;
+  const haystack = String(text || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  return tokens.every((token) => {
+    const stem = token.slice(0, Math.min(6, Math.max(4, token.length)));
+    return haystack.some((hay) => hay.startsWith(stem) || (hay.length >= 4 && stem.startsWith(hay)));
+  });
+}
+
+function findMissingVocabulary(items, groups, direction) {
+  const field = direction === "vi-to-de" ? "reference" : "source";
+  return groups
+    .map((group, index) => ({
+      index,
+      words: group.filter((word) => !usesVocabularyWord(items[index]?.[field], word)),
+    }))
+    .filter((entry) => entry.words.length);
+}
+
 async function translationGenerate(request, env) {
   const body = await parseAiRequest(request);
   if (!body) return json({ error: "Dữ liệu gửi lên không hợp lệ." }, 400);
@@ -1128,14 +1161,29 @@ async function translationGenerate(request, env) {
       .filter((item) => item.source && item.reference)
       .slice(0, groups.length);
   let items = normalizeItems(result);
-  if (items.length !== groups.length) {
+  let missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
+  for (let attempt = 0; attempt < 2 && (items.length !== groups.length || missing.length); attempt += 1) {
+    const problems = [];
+    if (items.length !== groups.length) {
+      problems.push(`bạn đã trả ${items.length} item, cần đúng ${groups.length} item`);
+    } else {
+      for (const entry of missing) {
+        problems.push(`item t${entry.index + 1} chưa dùng các từ: ${entry.words.join(", ")}`);
+      }
+    }
     const retryInstruction =
-      instruction + ` QUAN TRỌNG: bạn đã trả chưa đủ ${groups.length} item. Hãy trả đúng ${groups.length} item, không bỏ sót nhóm nào.`;
+      instruction + ` QUAN TRỌNG: hãy tạo lại toàn bộ đề. Lỗi lần trước: ${problems.join("; ")}. ` +
+      `Mỗi item phải dùng ít nhất một dạng của MỌI từ trong nhóm tương ứng (chia động từ / biến đổi mạo từ vẫn được tính).`;
     const retry = await callAi(env, retryInstruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
-    if (!(retry instanceof Response)) items = normalizeItems(retry);
+    if (retry instanceof Response) break;
+    items = normalizeItems(retry);
+    missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
   }
   if (items.length !== groups.length) {
     return json({ error: "AI chưa tạo đủ câu theo số nhóm từ. Hãy thử lại." }, 502);
+  }
+  if (missing.length) {
+    return json({ error: "AI chưa dùng hết từ vựng trong câu. Hãy thử lại." }, 502);
   }
   const responseBody = {
     level,
