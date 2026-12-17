@@ -3,7 +3,7 @@ import { readSavedAiLevel, normalizeAiLevel, saveAiLevel } from "../lib/aiSenten
 import { DEFAULT_EXAM_DIFFICULTY } from "../lib/examLevels";
 import { checkTranslation, generateTranslationExercises } from "../lib/aiTranslation";
 
-function buildVocabularyContext(cards, limit = 28) {
+function buildVocabularyContext(cards) {
   const picked = [];
   const seen = new Set();
   for (const card of cards) {
@@ -14,7 +14,6 @@ function buildVocabularyContext(cards, limit = 28) {
     if (seen.has(key)) continue;
     seen.add(key);
     picked.push({ word, meaning });
-    if (picked.length >= limit) break;
   }
   return picked;
 }

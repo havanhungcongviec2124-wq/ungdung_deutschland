@@ -13,7 +13,7 @@ const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_MODEL_FALLBACKS = ["gemini-flash-latest", "gemini-3.5-flash"];
 const GEMINI_REQUEST_TIMEOUT_MS = 7000;
 const WORKERS_AI_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
-const MAX_AI_BODY_BYTES = 8 * 1024;
+const MAX_AI_BODY_BYTES = 256 * 1024;
 const AI_RATE_LIMIT_PER_MINUTE = 15;
 // Cache kết quả theo nội dung: học lại cùng một từ / thử lại cùng một câu thì gần như tức thì.
 const AI_CACHE_PREFIX = "ai-cache:v5:";
@@ -1049,8 +1049,7 @@ async function translationGenerate(request, env) {
       word: cleanText(entry?.word, 120),
       meaning: cleanText(entry?.meaning, 200),
     }))
-    .filter((entry) => entry.word && entry.meaning)
-    .slice(0, 28);
+    .filter((entry) => entry.word && entry.meaning);
   if (!requirement) {
     return json({ error: "Hãy nhập yêu cầu bài học để AI tạo câu." }, 400);
   }
@@ -1088,6 +1087,7 @@ async function translationGenerate(request, env) {
     "Nếu ngôn ngữ đích là tiếng Việt thì reference phải là tiếng Việt có dấu rõ ràng. " +
     "Nếu ngôn ngữ đích là tiếng Đức thì reference phải là tiếng Đức thuần túy, không lẫn tiếng Việt. " +
     "Trả JSON thuần túy đúng schema, không markdown.";
+  const vocabularyList = vocabulary.map((entry) => `${entry.word} = ${entry.meaning}`).join("; ");
   const payload = {
     level,
     difficulty,
@@ -1095,11 +1095,17 @@ async function translationGenerate(request, env) {
     count,
     topic,
     requirement,
-    vocabulary,
     word: topic,
-    note: `seed=${seed}`,
+    note: `seed=${seed}; vocab=${vocabulary.length}`,
   };
-  const result = await callAi(env, instruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, 2048);
+  const result = await callAi(
+    env,
+    instruction + (vocabularyList ? `\n\nDanh sách từ (đầy đủ): ${vocabularyList}` : ""),
+    payload,
+    undefined,
+    TRANSLATION_GENERATE_SCHEMA,
+    2048
+  );
   if (result instanceof Response) return result;
 
   const items = (Array.isArray(result.items) ? result.items : [])

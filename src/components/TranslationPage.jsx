@@ -50,7 +50,7 @@ export default function TranslationPage({ flow }) {
           )}
           <p className="muted translation-hint" style={{ margin: 0 }}>
             {selectedFolders.length
-              ? `Đã chọn ${selectedFolders.length} thư mục · ${vocabulary.length} từ sẽ được ưu tiên tạo câu${vocabulary.length === 28 ? " (tối đa 28 từ)" : ""}.`
+              ? `Đã chọn ${selectedFolders.length} thư mục · ${vocabulary.length} thẻ từ sẽ được dùng để AI tạo câu.`
               : "Chưa chọn thư mục nào; AI sẽ tạo câu theo yêu cầu bạn nhập."}
           </p>
 
