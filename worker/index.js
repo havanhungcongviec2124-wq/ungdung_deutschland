@@ -720,6 +720,18 @@ async function callAi(env, userInstruction, card, sentence, schema, maxTokens = 
   }
 }
 
+// Bài dịch dùng Workers AI trước: Gemini có thể hết hạn mức (429) rất nhanh.
+async function callTranslationAi(env, instruction, payload, sentence, schema, maxTokens, limits) {
+  if (env.AI) {
+    try {
+      return await callWorkersAi(env, instruction, payload, sentence, schema, maxTokens, limits);
+    } catch (error) {
+      console.warn("Workers AI cho bài dịch lỗi, thử Gemini:", error);
+    }
+  }
+  return callAi(env, instruction, payload, sentence, schema, maxTokens, limits);
+}
+
 async function parseAiRequest(request) {
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.toLowerCase().includes("application/json")) return null;
@@ -1152,7 +1164,7 @@ async function translationGenerate(request, env) {
   };
   const maxTokens = Math.min(8192, Math.max(4096, groups.length * 240));
   const callOptions = { timeoutMs: 60000 };
-  let result = await callAi(env, instruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
+  let result = await callTranslationAi(env, instruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
   if (result instanceof Response) return result;
 
   const normalizeItems = (value) =>
@@ -1178,7 +1190,7 @@ async function translationGenerate(request, env) {
     const retryInstruction =
       instruction + ` QUAN TRỌNG: hãy tạo lại toàn bộ đề. Lỗi lần trước: ${problems.join("; ")}. ` +
       `Mỗi item phải dùng ít nhất một dạng của MỌI từ trong nhóm tương ứng (chia động từ / biến đổi mạo từ vẫn được tính).`;
-    const retry = await callAi(env, retryInstruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
+    const retry = await callTranslationAi(env, retryInstruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
     if (retry instanceof Response) break;
     items = normalizeItems(retry);
     missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
@@ -1239,7 +1251,7 @@ async function translationCheck(request, env) {
     "explanation là tối đa 3 câu tiếng Việt, luôn gọi người viết là 'bạn', nêu rõ đúng/sai và cách sửa nếu có. " +
     "Nếu bản dịch là chuỗi vô nghĩa, trả correct=false, corrected để trống và explanation báo rằng câu bạn nhập không có nghĩa; TUYỆT ĐỐI không lặp lại chuỗi vô nghĩa đó. " +
     "Trả JSON thuần túy đúng schema, không markdown.";
-  const result = await callAi(env, instruction, payload, answer, TRANSLATION_CHECK_SCHEMA, 512);
+  const result = await callTranslationAi(env, instruction, payload, answer, TRANSLATION_CHECK_SCHEMA, 512);
   if (result instanceof Response) return result;
   const responseBody = {
     correct: result.correct === true,
