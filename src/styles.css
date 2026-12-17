@@ -97,6 +97,8 @@ button { cursor: pointer; }
   font-weight: 600;
 }
 .nav-item.active { background: #eff7ff; color: #557deb; }
+.nav-toggle { color: #6f7f93; }
+.nav-toggle:hover { background: #f6f9fc; color: #557deb; }
 .nav-count { margin-left: auto; font-size: 11px; color: #99a4b0; }
 
 /* Folders */

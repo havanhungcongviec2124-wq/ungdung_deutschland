@@ -3,13 +3,13 @@ import {
   ChevronRight,
   Download,
   HardDrive,
-  Link2,
   Menu,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { FontAwesomeIcon, byPrefixAndName } from "./FontAwesomeIcon";
 
 const pageTitles = {
   home: "Tổng quan",
@@ -25,6 +25,8 @@ const pageTitles = {
   "card-test": "Kiểm tra thẻ từ vựng",
   "folder-overview": "Tổng các từ vựng",
 };
+
+const PRIMARY_NAV_IDS = new Set(["home", "cards", "speaking"]);
 
 export default function AppShell({
   children,
@@ -46,6 +48,9 @@ export default function AppShell({
   isInstalled,
 }) {
   const [openFolderId, setOpenFolderId] = useState("");
+  const [showMoreNav, setShowMoreNav] = useState(false);
+  const primaryNavItems = navItems.filter((item) => PRIMARY_NAV_IDS.has(item.id));
+  const moreNavItems = navItems.filter((item) => !PRIMARY_NAV_IDS.has(item.id));
 
   return (
     <div className="app-shell">
@@ -65,7 +70,7 @@ export default function AppShell({
 
         {/* Main nav */}
         <nav className="main-nav">
-          {navItems.map((item) => (
+          {primaryNavItems.map((item) => (
             <button
               key={item.id}
               className={`nav-item ${
@@ -87,6 +92,47 @@ export default function AppShell({
               )}
             </button>
           ))}
+
+          {moreNavItems.length > 0 && (
+            <button
+              type="button"
+              className={`nav-item nav-toggle ${showMoreNav ? "expanded" : ""}`}
+              onClick={() => setShowMoreNav((value) => !value)}
+              aria-expanded={showMoreNav}
+              aria-label={showMoreNav ? "Ẩn bớt lựa chọn" : "Hiện thêm lựa chọn"}
+              title={showMoreNav ? "Ẩn bớt lựa chọn" : "Hiện thêm lựa chọn"}
+            >
+              <FontAwesomeIcon
+                icon={byPrefixAndName.fas[showMoreNav ? "angle-down" : "angle-up"]}
+                size={18}
+              />
+              <span>{showMoreNav ? "Ẩn bớt" : "Xem thêm"}</span>
+            </button>
+          )}
+
+          {showMoreNav &&
+            moreNavItems.map((item) => (
+              <button
+                key={item.id}
+                className={`nav-item ${
+                  view === item.id ||
+                  (item.id === "cards" &&
+                    ["study", "result", "import-preview"].includes(view))
+                    ? "active"
+                    : ""
+                }`}
+                onClick={() => {
+                  onCloseMobileNav();
+                  item.onSelect();
+                }}
+              >
+                <item.icon size={18} />
+                <span>{item.label}</span>
+                {item.id === "cards" && (
+                  <span className="nav-count">{cards.length}</span>
+                )}
+              </button>
+            ))}
         </nav>
 
         {/* Folder heading */}
