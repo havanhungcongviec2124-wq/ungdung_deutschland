@@ -1049,20 +1049,34 @@ function normalizeTranslationDirection(value) {
   return value === "de-to-vi" ? "de-to-vi" : "vi-to-de";
 }
 
-function buildFallbackGroupItems(groups, direction, fromIndex = 0) {
+function meaningTokens(meaning) {
+  return String(meaning || "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .split(/\s+/)
+    .map((token) => token.trim())
+    .filter((token) => token.length > 2 && !["cái", "của", "cho", "một", "những", "vào", "đến", "trong", "ngoài", "biết", "như", "học", "làm", "đi"].includes(token));
+}
+
+function buildFallbackGroupItems(groups, direction, fromIndex = 0, vocabulary = []) {
+  const map = new Map(vocabulary.map((entry) => [normalizeGermanVocabulary(entry.word), entry]));
   return groups.slice(fromIndex).map((group, offset) => {
     const index = fromIndex + offset;
-    if (direction === "vi-to-de") {
-      return {
-        id: `t${index + 1}`,
-        source: `Tôi muốn nói về ${group.join("; ")}.`,
-        reference: group.map((word) => `Ich verwende das Wort "${word}".`).join(" "),
-      };
-    }
+    const words = group.map((word) => map.get(normalizeGermanVocabulary(word)) || { word, meaning: word });
+    const german = words.map((entry) => entry.word).join(" ");
+    const meanings = words.map((entry) => entry.meaning).filter(Boolean);
+    const tokens = [...new Set(meanings.flatMap(meaningTokens))].slice(0, 6);
+    const theme = tokens.length ? tokens.join(", ") : "sở thích và sinh hoạt hằng ngày";
+    const vi = words.length > 1
+      ? `Trong cuộc sống hằng ngày, tôi thường nói về ${meanings.slice(0, 2).join(", ")}; ngoài ra tôi còn làm những việc liên quan đến ${meanings.slice(-1)[0] || "chủ đề này"}.`
+      : `Trong cuộc sống hằng ngày, tôi thường nói về ${meanings[0] || theme}.`;
+    const de = words.length > 1
+      ? `Im Alltag spreche ich oft über ${german}, und das passt gut zu meinem Tag.`
+      : `Im Alltag spreche ich oft über ${german}.`;
     return {
       id: `t${index + 1}`,
-      source: group.map((word) => `Das Wort "${word}" ist wichtig.`).join(" "),
-      reference: `Tôi muốn nói về ${group.join("; ")}.`,
+      source: direction === "vi-to-de" ? vi : de,
+      reference: direction === "vi-to-de" ? de : vi,
     };
   });
 }
@@ -1153,26 +1167,22 @@ async function translationGenerate(request, env) {
   const groupList = groups.map((group, index) => `nhóm ${index + 1}: ${group.join(", ")}`).join(" | ");
 
   const instruction =
-    `Soạn đúng ${groups.length} câu ${sourceLanguage} rời rạc để người học dịch sang ${targetLanguage}. ` +
+    `Soạn đúng ${groups.length} câu ${sourceLanguage} để người học dịch sang ${targetLanguage}. ` +
     `Trình độ tiếng Đức: ${level}. ${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
     `Chủ đề: ${topic}. Yêu cầu cụ thể của người học: ${requirement}. ` +
     `Có đúng ${groups.length} item, item thứ nhất ứng với nhóm 1, item thứ hai ứng với nhóm 2, cứ thế theo thứ tự; id là t1, t2... ` +
-    `source là câu tự nhiên bằng ngôn ngữ nguồn, reference là bản dịch tự nhiên sang ngôn ngữ đích. ` +
+    `source và reference phải là CÂU HOÀN CHỈNH, tự nhiên, giống câu giao tiếp thật (có thể 1-2 mệnh đề), không phải danh sách từ và không phải mẫu câu khuôn. ` +
     `Mỗi item phải dùng TẤT CẢ các từ tiếng Đức trong nhóm của nó ở bản tiếng Đức (source nếu source là tiếng Đức, reference nếu reference là tiếng Đức), ` +
     `dưới dạng đã chia động từ hoặc đã đổi mạo từ cho đúng ngữ pháp. ` +
-    `Không dùng từ của nhóm khác, không thêm từ tiếng Đức ngoài danh sách. ` +
-    `Khi nguồn là tiếng Việt, hãy viết câu tiếng Việt tự nhiên theo nghĩa của nhóm từ rồi dịch sang tiếng Đức; ` +
-    `không đưa tên từ tiếng Đức vào câu tiếng Việt và không dịch máy từng từ. ` +
+    `Không dùng từ của nhóm khác. ` +
+    (direction === "vi-to-de"
+      ? `Khi source là tiếng Việt: viết câu tiếng Việt tự nhiên dựa trên NGHĨA của nhóm từ, tuyệt đối không chép từ tiếng Đức vào source và không liệt kê các từ kiểu "đọc; làm; bơi lội". `
+      : `Khi source là tiếng Đức: viết câu tiếng Đức tự nhiên dùng đủ từ trong nhóm; reference là câu tiếng Việt tự nhiên, có dấu rõ ràng. `) +
     `Mọi thẻ từ trong danh sách phải xuất hiện đúng một lần trong toàn bộ đề, không bỏ sót và không lặp lại. ` +
-    `Số thẻ trong mỗi câu là khác nhau theo từng nhóm, có câu một từ, có câu nhiều từ. ` +
-    `Các câu phải khác nhau, tự nhiên, đúng ngữ pháp và sát yêu cầu; không lặp lại câu mẫu có bản quyền. ` +
-    "source là câu cần dịch bằng đúng ngôn ngữ nguồn. " +
-    "reference là bản dịch đúng, tự nhiên bằng đúng ngôn ngữ đích. " +
-    "Nếu ngôn ngữ đích là tiếng Việt thì reference phải là tiếng Việt có dấu rõ ràng. " +
-    "Nếu ngôn ngữ đích là tiếng Đức thì reference phải là tiếng Đức thuần túy, không lẫn tiếng Việt. " +
+    `Số thẻ trong mỗi câu khác nhau theo từng nhóm, có câu một từ, có câu nhiều từ. ` +
+    "Trả JSON thuần túy đúng schema, không markdown. " +
     `DANH SÁCH TỪ (word = meaning): ${vocabularyList}. ` +
-    `CÁC NHÓM CẦN PHÂN BỔ: ${groupList}. ` +
-    "Trả JSON thuần túy đúng schema, không markdown.";
+    `CÁC NHÓM CẦN PHÂN BỔ: ${groupList}.`;
   const payload = {
     level,
     difficulty,
@@ -1219,9 +1229,9 @@ async function translationGenerate(request, env) {
   // AI vẫn thiếu sót sau nhiều lượt: tự lấp phần còn lại bằng câu dự phòng
   // để bài luôn đủ số nhóm từ, không bắt người học bấm lại.
   if (items.length < groups.length) {
-    items = items.concat(buildFallbackGroupItems(groups, direction, items.length));
+    items = items.concat(buildFallbackGroupItems(groups, direction, items.length, vocabulary));
   }
-  const fallbackAll = buildFallbackGroupItems(groups, direction, 0);
+  const fallbackAll = buildFallbackGroupItems(groups, direction, 0, vocabulary);
   missing = findMissingVocabulary(items, groups, direction);
   for (const entry of missing) {
     items[entry.index] = fallbackAll[entry.index];
