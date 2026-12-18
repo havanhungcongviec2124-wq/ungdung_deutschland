@@ -1058,29 +1058,40 @@ function meaningTokens(meaning) {
     .filter((token) => token.length > 2 && !["cái", "của", "cho", "một", "những", "vào", "đến", "trong", "ngoài", "biết", "như", "học", "làm", "đi"].includes(token));
 }
 
+function normalizeMeaningPhrase(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const cleaned = raw
+    .replace(/^(der|die|das)\s+/i, "")
+    .replace(/^(sự|việc|một|những)\s+/i, "")
+    .trim();
+  if (!cleaned) return "";
+  return cleaned.charAt(0).toLocaleLowerCase("vi") + cleaned.slice(1);
+}
+
 function buildFallbackGroupItems(groups, direction, fromIndex = 0, vocabulary = []) {
   const map = new Map(vocabulary.map((entry) => [normalizeGermanVocabulary(entry.word), entry]));
   return groups.slice(fromIndex).map((group, offset) => {
     const index = fromIndex + offset;
     const entries = group.map((word) => map.get(normalizeGermanVocabulary(word)) || { word, meaning: word });
-    const meanings = entries.map((entry) => String(entry.meaning || "").trim()).filter(Boolean);
+    const meanings = entries.map((entry) => normalizeMeaningPhrase(entry.meaning) || normalizeMeaningPhrase(entry.word)).filter(Boolean);
     const m = meanings.length ? meanings : entries.map((entry) => entry.word);
     let vi;
     if (m.length === 1) {
-      vi = `Hôm nay tôi có kế hoạch liên quan đến ${m[0]}, nên tôi đang chuẩn bị cho việc đó.`;
+      vi = `Hôm nay tôi có một kế hoạch liên quan đến ${m[0]}, nên tôi cần sắp xếp thời gian.`;
     } else if (m.length === 2) {
-      vi = `Hôm nay tôi muốn ${m[0]}, và sau đó tôi cũng sẽ ${m[1]} khi có thời gian.`;
+      vi = `Cuối tuần này tôi có kế hoạch cho ${m[0]}, và sau đó tôi cũng dành thời gian cho ${m[1]}.`;
     } else {
-      const tail = m.slice(2).join(", ");
-      vi = `Hôm nay tôi muốn ${m[0]}, sau đó ${m[1]}, và nếu còn thời gian tôi cũng sẽ ${tail}.`;
+      const rest = m.slice(2).join(" và ");
+      vi = `Cuối tuần này tôi có kế hoạch cho ${m[0]}, rồi dành thời gian cho ${m[1]}, và nếu còn rảnh thì làm thêm việc liên quan đến ${rest}.`;
     }
     // German reference: keep real target words so the exercise is still checkable.
     const deParts = entries.map((entry) => entry.word);
     const de = deParts.length === 1
       ? `Heute plane ich etwas mit ${deParts[0]}.`
       : deParts.length === 2
-        ? `Heute möchte ich ${deParts[0]}, und danach möchte ich auch ${deParts[1]}.`
-        : `Heute möchte ich ${deParts[0]}, danach ${deParts[1]}, und wenn ich Zeit habe, auch ${deParts.slice(2).join(" und ")}.`;
+        ? `Am Wochenende habe ich Zeit für ${deParts[0]}, und danach geht es um ${deParts[1]}.`
+        : `Am Wochenende habe ich Zeit für ${deParts[0]}, wir sprechen über ${deParts[1]}, und später gehe ich ${deParts[2]}.`;
     return {
       id: `t${index + 1}`,
       source: direction === "vi-to-de" ? vi : de,
@@ -1137,7 +1148,10 @@ function looksLikeWordList(text) {
   if (parts.length >= 3 && parts.every((part) => part.split(/\s+/).length <= 3)) return true;
   if (/^(tôi muốn nói về|tôi thường nói về|ich möchte über|từ vựng|các từ)\b/i.test(value)) return true;
   // list of meanings/words glued by commas with no real sentence verb context
-  if (/nói về[^.]{0,80}(,|;)/i.test(value) && value.length < 140) return true;
+  if (/nói về[^.]{0,120}(,|;)/i.test(value) && value.length < 180) return true;
+  // Vietnamese source that glues capitalized meaning words unnaturally mid-sentence.
+  const midCaps = (value.match(/[^.!?]\s+[A-ZÀ-ỸĐ][a-zà-ỹđ]+/gu) || []).length;
+  if (midCaps >= 2 && parts.length >= 2) return true;
   return false;
 }
 
@@ -1297,6 +1311,15 @@ async function translationGenerate(request, env) {
   bad = findBadItems(items, groups, direction);
   for (const entry of bad) {
     items[entry.index] = fallbackAll[entry.index];
+  }
+  // Guard thêm: source tiếng Việt mà có từ tiếng Đức lẫn vào hoặc nghe như liệt kê thì thay fallback.
+  if (direction === "vi-to-de") {
+    items = items.map((item, index) => {
+      const src = String(item?.source || "");
+      const hasGermanWord = groups[index].some((word) => usesVocabularyWord(src, word));
+      if (hasGermanWord || looksLikeWordList(src)) return fallbackAll[index];
+      return item;
+    });
   }
   const responseBody = {
     level,
