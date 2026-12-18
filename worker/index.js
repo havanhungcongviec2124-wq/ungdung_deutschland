@@ -1121,14 +1121,37 @@ function usesVocabularyWord(text, word) {
   });
 }
 
-function findMissingVocabulary(items, groups, direction) {
-  const field = direction === "vi-to-de" ? "reference" : "source";
+function looksLikeWordList(text) {
+  const value = String(text || "").trim();
+  if (!value) return true;
+  if (/[;•]/.test(value)) return true;
+  const parts = value.split(/[,，]/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length >= 3 && parts.every((part) => part.split(/\s+/).length <= 3)) return true;
+  if (/^(tôi muốn nói về|ich möchte über|từ vựng|các từ)\b/i.test(value)) return true;
+  return false;
+}
+
+function findBadItems(items, groups, direction) {
   return groups
-    .map((group, index) => ({
-      index,
-      words: group.filter((word) => !usesVocabularyWord(items[index]?.[field], word)),
-    }))
-    .filter((entry) => entry.words.length);
+    .map((group, index) => {
+      const item = items[index] || {};
+      const germanText = direction === "vi-to-de" ? item.reference : item.source;
+      const sourceText = String(item.source || "").trim();
+      const referenceText = String(item.reference || "").trim();
+      const missingWords = group.filter((word) => !usesVocabularyWord(germanText, word));
+      const reasons = [];
+      if (!sourceText || !referenceText) reasons.push("thiếu câu");
+      if (missingWords.length) reasons.push(`chưa dùng từ: ${missingWords.join(", ")}`);
+      if (direction === "vi-to-de") {
+        if (looksLikeWordList(sourceText)) reasons.push("source tiếng Việt đang là danh sách từ, không phải câu tự nhiên");
+        if (group.some((word) => usesVocabularyWord(sourceText, word))) reasons.push("source tiếng Việt không được chứa từ tiếng Đức");
+      } else {
+        if (looksLikeWordList(sourceText)) reasons.push("source tiếng Đức đang là danh sách từ, không phải câu tự nhiên");
+        if (looksLikeWordList(referenceText)) reasons.push("reference tiếng Việt đang là danh sách từ, không phải câu tự nhiên");
+      }
+      return { index, words: missingWords, reasons };
+    })
+    .filter((entry) => entry.reasons.length);
 }
 
 async function translationGenerate(request, env) {
@@ -1208,32 +1231,61 @@ async function translationGenerate(request, env) {
       .filter((item) => item.source && item.reference)
       .slice(0, groups.length);
   let items = normalizeItems(result);
-  let missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
-  for (let attempt = 0; attempt < 5 && (items.length !== groups.length || missing.length); attempt += 1) {
+  let bad = items.length === groups.length ? findBadItems(items, groups, direction) : [];
+  for (let attempt = 0; attempt < 2 && (items.length !== groups.length || bad.length); attempt += 1) {
     const problems = [];
     if (items.length !== groups.length) {
       problems.push(`bạn đã trả ${items.length} item, cần đúng ${groups.length} item`);
     } else {
-      for (const entry of missing) {
-        problems.push(`item t${entry.index + 1} chưa dùng các từ: ${entry.words.join(", ")}`);
+      for (const entry of bad) {
+        problems.push(`item t${entry.index + 1}: ${entry.reasons.join(", ")}`);
       }
     }
     const retryInstruction =
       instruction + ` QUAN TRỌNG: hãy tạo lại toàn bộ đề. Lỗi lần trước: ${problems.join("; ")}. ` +
-      `Mỗi item phải dùng ít nhất một dạng của MỌI từ trong nhóm tương ứng (chia động từ / biến đổi mạo từ vẫn được tính).`;
+      `Mỗi item phải là một câu tự nhiên hoàn chỉnh, không phải danh sách từ.`;
     const retry = await callTranslationAi(env, retryInstruction, payload, undefined, TRANSLATION_GENERATE_SCHEMA, maxTokens, callOptions);
     if (retry instanceof Response) break;
     items = normalizeItems(retry);
-    missing = items.length === groups.length ? findMissingVocabulary(items, groups, direction) : [];
+    bad = items.length === groups.length ? findBadItems(items, groups, direction) : [];
   }
-  // AI vẫn thiếu sót sau nhiều lượt: tự lấp phần còn lại bằng câu dự phòng
-  // để bài luôn đủ số nhóm từ, không bắt người học bấm lại.
+  // Nếu còn thiếu/sót: thử tạo lại từng nhóm lỗi bằng prompt nhỏ hơn.
   if (items.length < groups.length) {
     items = items.concat(buildFallbackGroupItems(groups, direction, items.length, vocabulary));
   }
+  bad = items.length === groups.length ? findBadItems(items, groups, direction) : [];
+  for (const entry of bad) {
+    const group = groups[entry.index];
+    const words = vocabulary.filter((v) => group.some((g) => normalizeGermanVocabulary(g) === normalizeGermanVocabulary(v.word)));
+    const list = words.map((w) => `${w.word} = ${w.meaning}`).join("; ");
+    const singleInstruction =
+      `Viết đúng 1 cặp câu dịch ${sourceLanguage} -> ${targetLanguage} cho người học trình độ ${level}. ` +
+      `${levelGuidance(level)} ${examDifficultyGuidance(difficulty)} ` +
+      `Chủ đề: ${topic}. Yêu cầu: ${requirement}. ` +
+      `BẮT BUỘC dùng tất cả các từ tiếng Đức sau trong bản tiếng Đức (có thể chia động từ/đổi mạo từ cho đúng ngữ pháp): ${list}. ` +
+      (direction === "vi-to-de"
+        ? `source phải là một câu TIẾNG VIỆT tự nhiên, hoàn chỉnh, có ngữ cảnh đời sống; tuyệt đối KHÔNG chép từ tiếng Đức vào source và KHÔNG liệt kê từ bằng dấu chấm phẩy/dấu phẩy. Ví dụ xấu: "Tôi muốn nói về lesen; machen; schwimmen.". `
+        : `source phải là một câu TIẾNG ĐỨC tự nhiên, hoàn chỉnh; reference là câu tiếng Việt tự nhiên, có dấu rõ ràng. `) +
+      `reference là bản dịch tự nhiên sang ngôn ngữ đích. Trả JSON schema với 1 item trong items.`;
+    const singlePayload = { level, difficulty, direction, questionCount: 1, topic, requirement, word: topic, note: `seed=${seed}; group=${entry.index + 1}` };
+    const single = await callTranslationAi(env, singleInstruction, singlePayload, undefined, TRANSLATION_GENERATE_SCHEMA, 700, { timeoutMs: 0 });
+    if (!(single instanceof Response)) {
+      const one = (Array.isArray(single?.items) ? single.items : [])[0];
+      const candidate = {
+        id: `t${entry.index + 1}`,
+        source: cleanText(one?.source, 500),
+        reference: cleanText(one?.reference, 500),
+      };
+      if (candidate.source && candidate.reference) {
+        const miss = findBadItems([candidate], [group], direction);
+        if (!miss.length) items[entry.index] = candidate;
+      }
+    }
+  }
+  // Chốt cuối: nếu vẫn sót, dùng câu dự phòng (đã là câu tự nhiên).
   const fallbackAll = buildFallbackGroupItems(groups, direction, 0, vocabulary);
-  missing = findMissingVocabulary(items, groups, direction);
-  for (const entry of missing) {
+  bad = findBadItems(items, groups, direction);
+  for (const entry of bad) {
     items[entry.index] = fallbackAll[entry.index];
   }
   const responseBody = {
