@@ -38,7 +38,7 @@ function buildFallbackItems(vocabulary, direction) {
     if (direction === "vi-to-de") {
       return {
         id: `f${position + 1}`,
-        source: `Tôi muốn nói về ${meanings.join(" và ")}.`,
+        source: (meanings.length===1?`Trong cuộc sống hằng ngày, tôi thường gặp tình huống liên quan đến ${meanings[0]}.`:meanings.length===2?`Cuối tuần tôi thường dành thời gian cho ${meanings[0]}, và đôi khi tôi cũng bận với ${meanings[1]}.`:`Cuối tuần tôi thường dành thời gian cho ${meanings[0]}, đôi khi tôi cũng làm việc liên quan đến ${meanings[1]}, và ngoài ra tôi còn để ý đến ${meanings[2] || meanings[0]}.`),
         reference: words.map((word) => `Ich verwende das Wort "${word}".`).join(" "),
         words,
       };
@@ -46,7 +46,7 @@ function buildFallbackItems(vocabulary, direction) {
     return {
       id: `f${position + 1}`,
       source: words.map((word) => `Das Wort "${word}" ist wichtig.`).join(" "),
-      reference: `Tôi muốn nói về ${meanings.join(" và ")}.`,
+      reference: (meanings.length===1?`Trong cuộc sống hằng ngày, tôi thường gặp tình huống liên quan đến ${meanings[0]}.`:meanings.length===2?`Cuối tuần tôi thường dành thời gian cho ${meanings[0]}, và đôi khi tôi cũng bận với ${meanings[1]}.`:`Cuối tuần tôi thường dành thời gian cho ${meanings[0]}, đôi khi tôi cũng làm việc liên quan đến ${meanings[1]}, và ngoài ra tôi còn để ý đến ${meanings[2] || meanings[0]}.`),
       words,
     };
   });
