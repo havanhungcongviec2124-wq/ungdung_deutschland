@@ -13,6 +13,8 @@ const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_MODEL_FALLBACKS = ["gemini-flash-latest", "gemini-3.5-flash"];
 const GEMINI_REQUEST_TIMEOUT_MS = 7000;
 const WORKERS_AI_MODEL = "@cf/mistralai/mistral-small-3.1-24b-instruct";
+const DEEPSEEK_MODEL = "deepseek-chat";
+const DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1/chat/completions";
 const MAX_AI_BODY_BYTES = 256 * 1024;
 const AI_RATE_LIMIT_PER_MINUTE = 15;
 // Cache kết quả theo nội dung: học lại cùng một từ / thử lại cùng một câu thì gần như tức thì.
@@ -676,6 +678,44 @@ async function writeAiCache(env, key, body) {
   }
 }
 
+async function callDeepSeek(env, userInstruction, card, sentence, schema, maxTokens = 256, limits = {}) {
+  const apiKey = cleanText(env.DEEPSEEK_API_KEY, 200);
+  if (!apiKey) {
+    return json({ error: "DeepSeek chưa được cấu hình.", code: "AI_NOT_CONFIGURED" }, 503);
+  }
+  const payload = buildAiPayload(card, sentence, limits);
+  if (!payload.word) return json({ error: "Thiếu từ vựng cần kiểm tra." }, 400);
+  const model = cleanText(env.DEEPSEEK_MODEL, 80) || DEEPSEEK_MODEL;
+  const schemaText = JSON.stringify(toJsonSchema(schema));
+  const response = await fetch(DEEPSEEK_BASE_URL, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: `${aiSystemPrompt(card?.level)}\n\nTrả JSON thuần đúng schema này (không markdown): ${schemaText}` },
+        { role: "user", content: `${userInstruction}\n\nDữ liệu: ${JSON.stringify(payload)}` },
+      ],
+      temperature: 0.2,
+      max_tokens: maxTokens,
+      response_format: { type: "json_object" },
+    }),
+    signal: limits.timeoutMs === 0 ? undefined : AbortSignal.timeout(Math.max(15000, limits.timeoutMs || 30000)),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error("DeepSeek lỗi:", response.status, data?.error?.message || data?.error || "");
+    return json({ error: "AI tạm thời không khả dụng. Vui lòng thử lại sau." }, 502);
+  }
+  const text = data?.choices?.[0]?.message?.content;
+  const content = typeof text === "string" ? text : JSON.stringify(text ?? data);
+  return extractJson(content);
+}
+
 async function callWorkersAi(env, userInstruction, card, sentence, schema, maxTokens = 256, limits = {}) {
   const model = cleanText(env.WORKERS_AI_MODEL, 80) || WORKERS_AI_MODEL;
   const payload = buildAiPayload(card, sentence, limits);
@@ -703,12 +743,22 @@ async function callWorkersAi(env, userInstruction, card, sentence, schema, maxTo
   return extractJson(text);
 }
 
-// Gemini bị chặn ở một số region (VD Cloudflare egress ở HKG) -> dùng Workers AI.
+// Gemini bị chặn ở một số region / hết hạn mức -> thử DeepSeek rồi Workers AI.
 async function callAi(env, userInstruction, card, sentence, schema, maxTokens = 256, limits = {}) {
   const gemini = await callGemini(env, userInstruction, card, sentence, schema, maxTokens, limits);
   if (!(gemini instanceof Response)) return gemini;
-  if (!env.AI) return gemini;
 
+  if (cleanText(env.DEEPSEEK_API_KEY, 200)) {
+    try {
+      const deepseek = await callDeepSeek(env, userInstruction, card, sentence, schema, maxTokens, limits);
+      if (!(deepseek instanceof Response)) return deepseek;
+      console.warn("DeepSeek lỗi, thử AI khác.");
+    } catch (error) {
+      console.warn("DeepSeek lỗi, thử AI khác:", error);
+    }
+  }
+
+  if (!env.AI) return gemini;
   try {
     return await callWorkersAi(env, userInstruction, card, sentence, schema, maxTokens, limits);
   } catch (error) {
@@ -720,8 +770,17 @@ async function callAi(env, userInstruction, card, sentence, schema, maxTokens = 
   }
 }
 
-// Bài dịch dùng Workers AI trước: Gemini có thể hết hạn mức (429) rất nhanh.
+// Bài dịch: ưu tiên DeepSeek (nếu có key) -> Workers AI -> Gemini.
 async function callTranslationAi(env, instruction, payload, sentence, schema, maxTokens, limits) {
+  if (cleanText(env.DEEPSEEK_API_KEY, 200)) {
+    try {
+      const result = await callDeepSeek(env, instruction, payload, sentence, schema, maxTokens, limits);
+      if (!(result instanceof Response)) return result;
+      console.warn("DeepSeek cho bài dịch lỗi, thử AI khác.");
+    } catch (error) {
+      console.warn("DeepSeek cho bài dịch lỗi, thử AI khác:", error);
+    }
+  }
   if (env.AI) {
     try {
       return await callWorkersAi(env, instruction, payload, sentence, schema, maxTokens, limits);
