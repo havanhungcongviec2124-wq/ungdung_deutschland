@@ -1062,17 +1062,25 @@ function buildFallbackGroupItems(groups, direction, fromIndex = 0, vocabulary = 
   const map = new Map(vocabulary.map((entry) => [normalizeGermanVocabulary(entry.word), entry]));
   return groups.slice(fromIndex).map((group, offset) => {
     const index = fromIndex + offset;
-    const words = group.map((word) => map.get(normalizeGermanVocabulary(word)) || { word, meaning: word });
-    const german = words.map((entry) => entry.word).join(" ");
-    const meanings = words.map((entry) => entry.meaning).filter(Boolean);
-    const tokens = [...new Set(meanings.flatMap(meaningTokens))].slice(0, 6);
-    const theme = tokens.length ? tokens.join(", ") : "sở thích và sinh hoạt hằng ngày";
-    const vi = words.length > 1
-      ? `Trong cuộc sống hằng ngày, tôi thường nói về ${meanings.slice(0, 2).join(", ")}; ngoài ra tôi còn làm những việc liên quan đến ${meanings.slice(-1)[0] || "chủ đề này"}.`
-      : `Trong cuộc sống hằng ngày, tôi thường nói về ${meanings[0] || theme}.`;
-    const de = words.length > 1
-      ? `Im Alltag spreche ich oft über ${german}, und das passt gut zu meinem Tag.`
-      : `Im Alltag spreche ich oft über ${german}.`;
+    const entries = group.map((word) => map.get(normalizeGermanVocabulary(word)) || { word, meaning: word });
+    const meanings = entries.map((entry) => String(entry.meaning || "").trim()).filter(Boolean);
+    const m = meanings.length ? meanings : entries.map((entry) => entry.word);
+    let vi;
+    if (m.length === 1) {
+      vi = `Hôm nay tôi có kế hoạch liên quan đến ${m[0]}, nên tôi đang chuẩn bị cho việc đó.`;
+    } else if (m.length === 2) {
+      vi = `Hôm nay tôi muốn ${m[0]}, và sau đó tôi cũng sẽ ${m[1]} khi có thời gian.`;
+    } else {
+      const tail = m.slice(2).join(", ");
+      vi = `Hôm nay tôi muốn ${m[0]}, sau đó ${m[1]}, và nếu còn thời gian tôi cũng sẽ ${tail}.`;
+    }
+    // German reference: keep real target words so the exercise is still checkable.
+    const deParts = entries.map((entry) => entry.word);
+    const de = deParts.length === 1
+      ? `Heute plane ich etwas mit ${deParts[0]}.`
+      : deParts.length === 2
+        ? `Heute möchte ich ${deParts[0]}, und danach möchte ich auch ${deParts[1]}.`
+        : `Heute möchte ich ${deParts[0]}, danach ${deParts[1]}, und wenn ich Zeit habe, auch ${deParts.slice(2).join(" und ")}.`;
     return {
       id: `t${index + 1}`,
       source: direction === "vi-to-de" ? vi : de,
@@ -1127,7 +1135,9 @@ function looksLikeWordList(text) {
   if (/[;•]/.test(value)) return true;
   const parts = value.split(/[,，]/).map((part) => part.trim()).filter(Boolean);
   if (parts.length >= 3 && parts.every((part) => part.split(/\s+/).length <= 3)) return true;
-  if (/^(tôi muốn nói về|ich möchte über|từ vựng|các từ)\b/i.test(value)) return true;
+  if (/^(tôi muốn nói về|tôi thường nói về|ich möchte über|từ vựng|các từ)\b/i.test(value)) return true;
+  // list of meanings/words glued by commas with no real sentence verb context
+  if (/nói về[^.]{0,80}(,|;)/i.test(value) && value.length < 140) return true;
   return false;
 }
 
